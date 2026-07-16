@@ -1,0 +1,260 @@
+---
+import "../styles/global.css";
+import SiteFooter from "../components/SiteFooter.astro";
+import ScrollToTop from "../components/ui/ScrollToTop.tsx";
+import PostFAB from "../components/ui/PostFAB.tsx";
+import InstallPrompt from "../components/pwa/InstallPrompt.tsx";
+import { t, LOCALES, DEFAULT_LOCALE, type Locale } from "../lib/i18n/index.ts";
+import { type MessageKey } from "../lib/i18n/messages/ja.ts";
+import { isComposeRoute } from "../lib/pwa/updateGuard.ts";
+
+interface Props {
+  title?: string;
+  description?: string;
+  ogType?: "website" | "article";
+  ogImage?: string;
+  ogImageWidth?: number;
+  ogImageHeight?: number;
+  jsonLd?: unknown;
+}
+
+// 表示言語。<html lang> / JSON-LD inLanguage / 既定 description / 島へ流す lang はこの 1 値に揃える。
+const locale: Locale = DEFAULT_LOCALE;
+
+// サイト全体の既定説明（各ページが description を渡さなければこれ。JSON-LD WebSite にも使う）。
+const SITE_DESCRIPTION = t(locale, "site.description");
+const {
+  title = "UMMMA! — No Scores, Just Your Tongue",
+  description = SITE_DESCRIPTION,
+  ogType = "website",
+  ogImage: ogImageProp,
+  ogImageWidth = 1200,
+  ogImageHeight = 630,
+  jsonLd: jsonLdProp,
+} = Astro.props;
+
+// canonical / og:url は本番ドメイン（astro.config の site）＋現在パスの絶対 URL（#107）。
+// Astro.site が未設定でも落ちないようフォールバックを持つ。
+const SITE = Astro.site ?? new URL("https://ummma.llll-ll.com");
+const canonical = new URL(Astro.url.pathname, SITE).href;
+const ogImage = ogImageProp ?? new URL("/og/og-image.jpg", SITE).href;
+const ogLocales: Record<Locale, string> = {
+  ja: "ja_JP",
+  en: "en_US",
+  zh: "zh_CN",
+  es: "es_ES",
+};
+const ogLocale = ogLocales[locale];
+const ogLocaleAlternates = LOCALES.filter((loc) => loc !== locale).map((loc) => ogLocales[loc]);
+
+// 投稿 FAB は /compose では出さない（もうそこにいる・#283）。サーバ側で出し分けて
+// クライアント判定もフラッシュも要らないようにする。末尾スラッシュ吸収を含む判定は
+// updateGuard.ts の isComposeRoute に一本化（PWA 更新 defer 判定と同一ロジック・#551）。
+const isCompose = isComposeRoute(Astro.url.pathname);
+
+// 検索エンジン向け構造化データ（JSON-LD・<script> で描画＝meta 化しない）。
+// WebSite ＋ サイトリンク検索ボックス（discover の ?q= 検索を提示）。
+const defaultJsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": `${SITE.href}#website`,
+      name: "UMMMA!",
+      url: SITE.href,
+      // WebSite はサイト全体を表すので、ページ個別でなくサイト既定の説明を使う。
+      description: SITE_DESCRIPTION,
+      inLanguage: locale,
+      potentialAction: {
+        "@type": "SearchAction",
+        target: {
+          "@type": "EntryPoint",
+          urlTemplate: new URL("/discover?q={search_term_string}", SITE).href,
+        },
+        "query-input": "required name=search_term_string",
+      },
+    },
+    {
+      "@type": "WebPage",
+      "@id": `${canonical}#webpage`,
+      url: canonical,
+      name: title,
+      description,
+      isPartOf: { "@id": `${SITE.href}#website` },
+      inLanguage: locale,
+    },
+  ],
+};
+const jsonLd =
+  jsonLdProp === undefined
+    ? defaultJsonLd
+    : {
+        "@context": "https://schema.org",
+        "@graph": [...defaultJsonLd["@graph"], jsonLdProp],
+      };
+
+// 殻の文言入替マップ（go-live・flash 回避）。
+// 静的 .astro 殻は**既定言語（en）**でビルドされる。**非既定言語（ja/zh/es）**を選んだ
+// ユーザーには、最初のペイント前に [data-i18n] / [data-i18n-aria] の付いた殻要素だけ差し替える
+// （is:inline スクリプト）。inline スクリプトは import できないので、ここで各言語のメッセージ
+// （無ければ原典 ja に fallback）を直列化して渡す。
+//
+// shellKeys ＝ 各 .astro 殻（SiteHeader/SiteFooter/index/discover/me/vote）の
+// 可視テキスト・aria で data-i18n を付けたキーの集合。
+// vote の {title} 補間 aria・ホームのリンク割れサブ文（home.hero.sub）は別経路（後者は下で split 合成）。
+const shellKeys: MessageKey[] = [
+  // 共通ナビ（SiteHeader / SiteFooter）。
+  "nav.discover",
+  "nav.me",
+  "nav.compose",
+  "nav.vote",
+  "nav.about",
+  "nav.menu.open",
+  "footer.nav.aria",
+  // 共通フッタ。
+  "footer.tagline",
+  // ホーム（index）ヒーロー。サブ文（リンク割れ）は対象外。
+  "home.hero.title",
+  "home.hero.lead",
+  // 各ページのリード（h1 はナビキーを再利用）。
+  "discover.lead",
+  "me.lead",
+  // フィードバック（vote）。board の aria（{title} 補間）は対象外。
+  "vote.h1",
+  "vote.intro",
+  "vote.note",
+  "vote.board.features.title",
+  "vote.board.features.intro",
+  "vote.board.bugs.title",
+  "vote.board.bugs.intro",
+];
+// swap 対象＝**非既定の全言語**（#384 で N 言語へ一般化・将来 DEFAULT を変えても自動追従）。
+// 殻は既定言語（go-live で en）で焼かれ、非既定言語（ja / es …）を選んだユーザーには該当言語へ差し替える。
+// 各言語の殻文言マップを { ja:{...}, es:{...} } の形で直列化し、inline スクリプトが localStorage の
+// 言語で引く。未訳キーは t() が ja へ fallback（graceful＝虫食いでも落ちない）。
+const swapLocales: Locale[] = LOCALES.filter((l) => l !== DEFAULT_LOCALE);
+const SHELL_SWAP_BY_LOCALE: Record<string, Record<string, string>> = Object.fromEntries(
+  swapLocales.map((loc) => {
+    // home.hero.sub は {link} で割れる文（#380）。3片（before/link/after）を個別 swap する。
+    const [subBefore, subAfter] = t(loc, "home.hero.sub").split("{link}");
+    return [
+      loc,
+      {
+        ...Object.fromEntries(shellKeys.map((k) => [k, t(loc, k)])),
+        "home.hero.sub.before": subBefore ?? "",
+        "home.hero.sub.link": t(loc, "home.hero.sub.link"),
+        "home.hero.sub.after": subAfter ?? "",
+      },
+    ];
+  }),
+);
+const swapJson = JSON.stringify(SHELL_SWAP_BY_LOCALE);
+---
+
+<!doctype html>
+<html lang={locale}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="robots" content="index,follow" />
+    <link rel="canonical" href={canonical} />
+    <meta name="theme-color" content="#509120" />
+    {/* ページ固有の head 追加分。既定は空＝渡さないページは今まで通り無変化。
+        preload スキャナーが HTML バイト列中でできるだけ早く発見できるよう、
+        head の最上流（最初の meta の直後）に置く。この後に続く Google Fonts の
+        render-blocking stylesheet や OGP/Twitter meta 群より前＝画像取得を早く始められる。 */}
+    <slot name="head" />
+    <!-- タイポ（cookbook: 汎用フォント禁止）。見出し＝Outfit（geometric sans）、
+         日本語＝Zen Maru Gothic（丸ゴシック・角丸の世界観に合わせる #170）。preconnect でフォント取得を前倒しする。 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800;900&family=Zen+Maru+Gothic:wght@400;500;700;900&display=swap"
+    />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon-v3.png" />
+    <!-- @vite-pwa/astro は manifest を生成するが <link rel="manifest"> は注入しないため明示する
+         （これが無いとブラウザが manifest を発見できず PWA として install できない）。 -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- Service Worker 登録（sw.js が無いと PWA がオフライン動作・install できない）。
+         @vite-pwa/astro は script タグを自動注入しないため明示する。astro.config.mjs で
+         injectRegister: false にしてあるので、自動生成の素の registerSW.js（onNeedRefresh を
+         呼ばず即 reload するだけ）は使わず、overlay + defer + cooldown を持つ自前の
+         registerUpdate.ts を import する（Vite 経由でバンドルされる通常の module script。
+         is:inline は import 不可なのでここは inline にしない・#551）。 -->
+    <script>
+      import "../lib/pwa/registerUpdate.ts";
+    </script>
+    <!-- OGP / Twitter カード（共有時のサムネ）。
+         og:image は絶対 URL が要るので本番ドメインで固定する。 -->
+    <meta property="og:type" content={ogType} />
+    <meta property="og:locale" content={ogLocale} />
+    {ogLocaleAlternates.map((alternate) => <meta property="og:locale:alternate" content={alternate} />)}
+    <meta property="og:site_name" content="UMMMA!" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content={String(ogImageWidth)} />
+    <meta property="og:image:height" content={String(ogImageHeight)} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+    <title>{title}</title>
+    {/* 構造化データ（JSON-LD）。<meta> でなく <script> で描画する（meta 化すると無効）。
+        is:inline でそのまま出力（Astro のバンドル対象にしない＝検索エンジンが読む生 JSON）。 */}
+    <script type="application/ld+json" is:inline set:html={JSON.stringify(jsonLd)} />
+  </head>
+  <body class="text-ha-ink min-h-screen antialiased flex flex-col">
+    <div class="flex-1">
+      <slot />
+    </div>
+    <SiteFooter />
+    {/* 投稿 FAB（#283）。右下隅の ScrollToTop の左隣に常駐。/compose では出さない
+        （isCompose でサーバ側に出し分け＝フラッシュ無し・クライアント判定不要）。 */}
+    {!isCompose && <PostFAB client:idle lang={locale} />}
+    <ScrollToTop client:idle lang={locale} />
+    {/* PWA「ホーム画面に追加」促し（#230）。全ページ共通。window/localStorage は
+        マウント後 useEffect で参照するため SSR 安全。初期描画を妨げないよう idle で読む。 */}
+    <InstallPrompt client:idle lang={locale} />
+    {/* 表示言語の殻入替（go-live・flash 回避）。
+        静的殻は既定言語（en）で焼かれる。非既定言語（ja/zh/es）を選んだユーザーだけ、
+        最初のペイント前に [data-i18n]/[data-i18n-aria] の殻要素を差し替える。
+        body 末尾（header/footer の後）に is:inline 同期で置く
+        ＝対象要素が既に DOM にあり、かつペイント前に textContent/aria を書き換えられる。
+        is:inline は import 不可なので非既定全言語の殻マップ（swapJson＝{ja:{...},es:{...}}）を直列化して
+        埋め込み、localStorage の言語で引く。キーは clientLocale.ts の "ummma:lang" と一致。
+        既定言語/未知のときは M が無く return＝殻は既定言語のまま（差し替え無し）。 */}
+    <script
+      is:inline
+      set:html={`(function(){try{
+  var SWAP = (${swapJson});
+  var has = function(o, k){ return Object.prototype.hasOwnProperty.call(o, k); };
+  var saved = localStorage.getItem("ummma:lang");
+  var L;
+  if (saved === "${DEFAULT_LOCALE}" || (saved && has(SWAP, saved))) {
+    // 保存済みの有効な言語（既定 or SWAP キー＝島の isLocale と同集合）はそのまま使う。
+    L = saved;
+  } else {
+    // 未保存 or 無効値は navigator の優先言語から検出する（#482・clientLocale.ts の resolveClientLocale/detectClientLocale と同一契約）。
+    // 既定言語(${DEFAULT_LOCALE})は殻が既にその言語で焼かれているので swap 不要＝検出しても SWAP に無く no-op。非既定(ja/zh/es)なら swap で当てる。
+    L = "${DEFAULT_LOCALE}";
+    var NAVS = (navigator.languages && navigator.languages.length) ? navigator.languages : (navigator.language ? [navigator.language] : []);
+    for (var i = 0; i < NAVS.length; i++) {
+      var P = String(NAVS[i]).toLowerCase().split("-")[0];
+      if (P === "${DEFAULT_LOCALE}" || has(SWAP, P)) { L = P; break; }
+    }
+  }
+  // 実効言語を html lang に必ず反映する（既定/検出/保存いずれでも）。
+  document.documentElement.lang = L;
+  var M = SWAP[L];
+  if (!M) return; // 既定言語は殻が焼き済み＝swap 不要
+  document.querySelectorAll("[data-i18n]").forEach(function(el){ var v = M[el.getAttribute("data-i18n")]; if (v != null) el.textContent = v; });
+  document.querySelectorAll("[data-i18n-aria]").forEach(function(el){ var v = M[el.getAttribute("data-i18n-aria")]; if (v != null) el.setAttribute("aria-label", v); });
+}catch(e){}})();`}
+    />
+  </body>
+</html>

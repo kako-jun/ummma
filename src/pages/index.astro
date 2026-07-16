@@ -1,0 +1,40 @@
+---
+import FeedGrid from "../components/feed/FeedGrid.tsx";
+import SiteHeader from "../components/SiteHeader.astro";
+import MainLayout from "../layouts/MainLayout.astro";
+import { t, DEFAULT_LOCALE, type Locale } from "../lib/i18n/index.ts";
+
+// トップ＝UMMMA! フィード。
+// FeedGrid は relay 取得を useEffect で行うため client:load（SSR では取得しない）。
+// 「Nostr の表示だけ・mypace でも見られる」等の断り書きは About に集約（重複させない）。
+
+// 表示言語。今は既定（en）固定＝挙動不変。
+const locale: Locale = DEFAULT_LOCALE;
+// サブ見出しは文中にリンクが挟まるので {link} で分割し、間に <a> を差し込む。
+const [subBefore, subAfter] = t(locale, "home.hero.sub").split("{link}");
+---
+
+<MainLayout title="UMMMA! — No Scores, Just Your Tongue" description={t(locale, "site.description")}>
+  <SiteHeader current="home" wide />
+
+
+  <main class="mx-auto max-w-3xl lg:max-w-5xl px-5 py-9 flex flex-col gap-8">
+    <section class="ha-rise flex flex-col gap-2">
+      <h1 class="font-display text-4xl sm:text-5xl font-extrabold tracking-tight text-ha-green-deep" data-i18n="home.hero.title">
+        {t(locale, "home.hero.title")}
+      </h1>
+      <p class="text-base leading-relaxed text-ha-ink/75 [word-break:keep-all]" data-i18n="home.hero.lead">
+        {t(locale, "home.hero.lead")}
+      </p>
+      {/* サブ見出しは文中リンクで {subBefore}<a>{subAfter} に割れる。#380 で3片を個別 data-i18n に分け、
+          MainLayout の swap マップ（home.hero.sub.before/link/after）で非既定言語へ差し替える（JA 選択時も日本語に）。 */}
+      <p class="text-sm leading-relaxed text-ha-ink/55 [word-break:auto-phrase]">
+        <span data-i18n="home.hero.sub.before">{subBefore}</span><a href="/discover" class="text-ha-green hover:text-ha-green-deep underline underline-offset-2" data-i18n="home.hero.sub.link">{t(locale, "home.hero.sub.link")}</a><span data-i18n="home.hero.sub.after">{subAfter}</span>
+      </p>
+    </section>
+
+    <div class="ha-rise" style="--i:1">
+      <FeedGrid client:load lang={locale} />
+    </div>
+  </main>
+</MainLayout>

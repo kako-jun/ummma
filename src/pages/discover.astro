@@ -1,0 +1,34 @@
+---
+import DiscoverGrid from "../components/feed/DiscoverGrid.tsx";
+import SiteHeader from "../components/SiteHeader.astro";
+import MainLayout from "../layouts/MainLayout.astro";
+import { t, DEFAULT_LOCALE, type Locale } from "../lib/i18n/index.ts";
+
+// discover（みんなの記録）。トップの UMMMA! フィード（t:ummma 限定）とは別ページ・別島。
+
+// DiscoverGrid は relay 取得・window/history 参照を useEffect/イベント内で行うため
+// client:load（SSR では取得しない・静的生成）。
+
+// 表示言語。今は既定（en）固定＝挙動不変。
+const locale: Locale = DEFAULT_LOCALE;
+---
+
+<MainLayout title={t(locale, "meta.discover.title")} description={t(locale, "meta.discover.description")}>
+  <SiteHeader current="discover" wide />
+
+
+  <main class="mx-auto max-w-3xl lg:max-w-5xl px-5 py-9 flex flex-col gap-8">
+    <section class="ha-rise flex flex-col gap-2">
+      <h1 class="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-ha-green-deep" data-i18n="nav.discover">
+        {t(locale, "nav.discover")}
+      </h1>
+      <p class="text-base leading-relaxed text-ha-ink/75 [word-break:auto-phrase]" data-i18n="discover.lead">
+        {t(locale, "discover.lead")}
+      </p>
+    </section>
+
+    <div class="ha-rise" style="--i:1">
+      <DiscoverGrid client:load lang={locale} />
+    </div>
+  </main>
+</MainLayout>

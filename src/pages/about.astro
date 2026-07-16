@@ -1,0 +1,35 @@
+---
+// UMMMA! とは。hanoba にあった「市民手帳」（CityHallBook・市長ボタニクスの声の世界観 UI）は
+// 植物固有のロア（架空都市ハノーバ・市民レベル等）なので撤去し、シンプルな説明ページに置き換えた
+// （Issue #1）。道具棚（アフィリエイト）だけ引き続き最終 CTA の手前に残す。
+import SiteHeader from "../components/SiteHeader.astro";
+import MainLayout from "../layouts/MainLayout.astro";
+import AffiliateGrid from "../components/AffiliateGrid.astro";
+import { t, DEFAULT_LOCALE, type Locale } from "../lib/i18n/index.ts";
+
+// 表示言語。今は既定（en）固定＝挙動不変。
+const locale: Locale = DEFAULT_LOCALE;
+---
+
+<MainLayout title={t(locale, "meta.about.title")} description={t(locale, "meta.about.description")}>
+  <SiteHeader current="about" />
+
+  <main class="mx-auto max-w-3xl px-5 py-9 flex flex-col gap-8">
+    <section class="ha-rise flex flex-col gap-4" style="--i:0">
+      <h1 data-i18n="nav.about" class="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-ha-green-deep">
+        {t(locale, "nav.about")}
+      </h1>
+      <p class="text-base leading-relaxed text-ha-ink/85 [word-break:auto-phrase]">
+        {t(locale, "home.hero.title")}
+      </p>
+      <p class="text-base leading-relaxed text-ha-ink/85 [word-break:auto-phrase]">
+        {t(locale, "meta.about.description")}
+      </p>
+      <p class="text-base leading-relaxed text-ha-ink/85 [word-break:auto-phrase]">
+        {t(locale, "home.hero.lead")}
+      </p>
+    </section>
+
+    <AffiliateGrid />
+  </main>
+</MainLayout>

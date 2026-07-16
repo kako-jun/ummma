@@ -1,0 +1,84 @@
+---
+import SiteHeader from "../components/SiteHeader.astro";
+import MainLayout from "../layouts/MainLayout.astro";
+import { t, DEFAULT_LOCALE, type Locale } from "../lib/i18n/index.ts";
+
+// 表示言語（#147）。今は既定（ja）固定＝挙動不変。段階2 go-live で URL/クライアントから決める。
+const locale: Locale = DEFAULT_LOCALE;
+
+// フィードバック（旧・住民投票）。バックエンドレスを保つため、掲示板は kako-jun 自作の
+// Nostalgic BBS（外部ホスト・https://nostalgic.llll-ll.com）を web component で埋め込む。
+// UMMMA! 自体は dist/ を静的配信するだけ。bbs.js はクライアントで component を upgrade し、
+// 板＋投稿フォームを描く（SSG は壊さない＝外部 script は defer でクライアント読み込み）。
+//
+// 2 つの板（UMMMA! 専用に新規作成した embed id。hanoba の板 id は別プロダクトなので流用しない）:
+//   - 欲しい機能    ummma-3781f891
+//   - バグ報告      ummma-3233bfe8
+// hanoba にあった「品種への要望」板は UMMMA! に対応する概念が無いため作らない（Issue #1 スコープ）。
+// theme="dark" が暗色に馴染む。width は外側のグラス列が制御（responsive 100%）。
+//
+// 板は外部の web component なので、実際の描画・dark テーマ・投稿動線は実ブラウザでのみ確認できる。
+
+// titleKey/introKey は en 殻入替（data-i18n）のために保持する。aria は {title} 補間が要るため
+// data-i18n-aria では再現できず ja のまま据え置く（既知の積み残し）。
+const boards = [
+  {
+    id: "ummma-3781f891",
+    titleKey: "vote.board.features.title",
+    introKey: "vote.board.features.intro",
+    title: t(locale, "vote.board.features.title"),
+    intro: t(locale, "vote.board.features.intro"),
+  },
+  {
+    id: "ummma-3233bfe8",
+    titleKey: "vote.board.bugs.title",
+    introKey: "vote.board.bugs.intro",
+    title: t(locale, "vote.board.bugs.title"),
+    intro: t(locale, "vote.board.bugs.intro"),
+  },
+] as const;
+---
+
+<MainLayout title={t(locale, "meta.vote.title")} description={t(locale, "meta.vote.description")}>
+  <SiteHeader wide />
+
+  <main class="mx-auto max-w-3xl lg:max-w-5xl px-5 py-9 flex flex-col gap-8">
+    <section class="ha-rise flex flex-col gap-3">
+      <h1 class="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-ha-green-deep" data-i18n="vote.h1">
+        {t(locale, "vote.h1")}
+      </h1>
+      <p class="text-base leading-relaxed text-ha-ink/85 [word-break:auto-phrase]" data-i18n="vote.intro">
+        {t(locale, "vote.intro")}
+      </p>
+      <p class="text-xs leading-relaxed text-ha-ink/55 [word-break:auto-phrase]" data-i18n="vote.note">
+        {t(locale, "vote.note")}
+      </p>
+    </section>
+
+    {
+      boards.map((board, i) => (
+        <section
+          class="ha-rise flex w-full max-w-3xl flex-col gap-3"
+          style={`--i:${i + 1}`}
+          aria-label={t(locale, "vote.board.aria", { title: board.title })}
+        >
+          <div class="flex flex-col gap-1">
+            <h2 class="font-display text-xl font-bold text-ha-green-deep" data-i18n={board.titleKey}>{board.title}</h2>
+            <p class="text-sm text-ha-ink/75 leading-relaxed [word-break:auto-phrase]" data-i18n={board.introKey}>
+              {board.intro}
+            </p>
+          </div>
+          <div class="glass rounded-2xl p-4 sm:p-5">
+            {/* 外部 web component（Nostalgic BBS・kako-jun 自作）。bbs.js が upgrade して
+                板＋投稿フォームを描く。width は外側のグラス列に合わせ 100% で追従。 */}
+            <nostalgic-bbs id={board.id} theme="dark" width="100%"></nostalgic-bbs>
+          </div>
+        </section>
+      ))
+    }
+  </main>
+
+  {/* Nostalgic BBS のローダー。専用ページなので 1 度だけ読む（多ページ footer の冪等注入は不要）。
+      外部 src を defer で読む＝Astro はバンドルせず、SSG を壊さずクライアントで component を upgrade する。 */}
+  <script is:inline src="https://nostalgic.llll-ll.com/components/bbs.js" defer></script>
+</MainLayout>
