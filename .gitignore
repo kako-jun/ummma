@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.astro/
+dev-dist/
+coverage/
+*.log
+.DS_Store
+
+# 画像生成の中間ファイル（footer skyline 等の PIL/chroma-key 作業用）
+tmp-gen/
+tmp-about-gen/
