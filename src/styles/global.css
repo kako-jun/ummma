@@ -1,0 +1,195 @@
+@import "tailwindcss";
+
+/* =========================================================================
+   UMMMA! デザインシステム（hanoba フォーク由来・現行のまま流用。見た目の作り替えは
+   DESIGN.md のリスキンフェーズで行う＝Issue #1 スコープ外）。
+   継承元の呼び名: 「夜の温室・大人のコレクター部屋」（hanoba session640 確定）
+
+   方向（kako-jun）: 明るい量販 SNS ではなく、焦げ茶の木目棚・オレンジの照明・
+   ガラスと葉の水滴のある、暗くシックで高級感のある空間。
+   - 背景はベタ塗りでなく **ぼやけた高級写真**（AI 生成・public/og/bg-blur.webp）。
+   - 面（パネル）は **半透明のグラス**（backdrop-blur）。
+   - **ボタンだけは塗りでくっきり**（可読性最優先）。
+   アクセントは ToHeart 由来を継承: 緑＝葉、ピンク＝花（差し色のみ・ヘッダ/地には使わない）。
+   暖色のオレンジ＝照明のハイライト。
+   ========================================================================= */
+@theme {
+  /* 葉＝緑（CTA・リンク・選択）。暗地で映える明るめ。 */
+  --color-ha-green: #6cba38;
+  /* 暗地での見出し・強調＝明るい葉色。 */
+  --color-ha-green-deep: #aee07f;
+  /* 暗い葉色の面（写真プレースホルダ・チップ地）。 */
+  --color-ha-green-soft: #20301c;
+  /* 花＝ピンク。差し色のみ（通知・ハイライト）。地やヘッダには使わない。 */
+  --color-ha-pink: #ff5d6a;
+  /* 暗いピンク面（エラー通知の地）。 */
+  --color-ha-pink-soft: #3e2024;
+  /* 照明＝暖色オレンジ（グロウ・ハイライト）。 */
+  --color-ha-orange: #e89a4c;
+  /* いいね済み状態の差し色。暗地で映える明るい山吹。 */
+  --color-ha-yellow: #f2c84b;
+  /* ベース＝焦げ茶〜黒（背景写真の下地・グラスの奥）。 */
+  --color-ha-base: #14120d;
+  /* 抜き＝暖かい白（ボタン上の文字・最明部）。 */
+  --color-ha-white: #f6f0e6;
+  /* 本文＝暖かいオフホワイト（暗地に乗る）。 */
+  --color-ha-ink: #ece6da;
+
+  /* タイポ（cookbook: 汎用フォント禁止・高コントラスト組み）。
+     見出し＝Outfit（geometric sans・欧/数字）×日本語＝Zen Maru Gothic（丸ゴシック・角丸の世界観に合わせる #170）。 */
+  --font-sans:
+    "Zen Maru Gothic", "Outfit", ui-sans-serif, system-ui, "Hiragino Maru Gothic ProN",
+    "Noto Sans JP", sans-serif;
+  --font-display:
+    "Outfit", "Zen Maru Gothic", ui-sans-serif, system-ui, "Hiragino Maru Gothic ProN",
+    sans-serif;
+}
+
+/* スクロールバーの gutter を常に確保する。動的な UI 変化でスクロール量が一瞬変わり、
+   縦スクロールバーが出没すると viewport 幅が動いて全体がガクつく。
+   stable で gutter を固定し、バーの有無で幅が変わらないようにする。 */
+html {
+  scrollbar-gutter: stable;
+}
+
+/* 地＝ぼやけた高級写真（固定）＋暗いオーバーレイで可読性を確保。ベタ塗りにしない。
+   hanoba にあった時間帯/八節による背景の動的差し替え（AmbientCalendar・weather/）は、その
+   機構ごと植物固有の演出として撤去した。固定のオーバーレイ＋写真1枚に単純化する。 */
+:root {
+  --bg-overlay-top: rgba(9, 8, 6, 0.84);
+  --bg-overlay-mid: rgba(13, 11, 8, 0.68);
+  --bg-overlay-bot: rgba(9, 8, 6, 0.9);
+  --bg-photo: url("/og/bg-blur.webp");
+}
+body {
+  font-family: var(--font-sans);
+  color: var(--color-ha-ink);
+  background-color: var(--color-ha-base);
+  background-image:
+    linear-gradient(180deg, var(--bg-overlay-top) 0%, var(--bg-overlay-mid) 42%, var(--bg-overlay-bot) 100%),
+    var(--bg-photo);
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+  /* 綿毛（#260）など transform で右へ飛ぶ装飾が横スクロール可能領域を広げ、横スクロールバーが
+     点滅して fixed の ScrollToTop が揺れるのを防ぐ（#271）。clip はスクロールコンテナを作らないので
+     縦スクロール・position:sticky・fixed を壊さない（hidden より安全）。綿毛は画面端で切れるだけ。 */
+  overflow-x: clip;
+}
+
+/* Tailwind v4 は <button> の既定カーソルを default に変えたため、操作可能要素にポインタを戻す
+   （#45・ホバー時に指マークが出ない問題）。a 要素は元から pointer なので含めない。
+   role=button / label[for] / summary は現状未使用でも将来の保険として併記する。 */
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+label[for],
+summary {
+  cursor: pointer;
+}
+
+/* 明るい葉緑（#6cba38）の塗りボタンは白文字だとコントラスト不足で読みにくい（#71）。
+   緑の鮮やかさは保ちたいので、文字に濃い緑の影を足して可読性を上げる。 */
+.bg-ha-green {
+  /* 全方向に均等なソフトハロー（下方向オフセット無し・ぼかし広め）。 */
+  text-shadow:
+    0 0 3px rgba(8, 30, 4, 0.55),
+    0 0 6px rgba(8, 30, 4, 0.4);
+}
+
+/* アイコン（SVG）は text-shadow が効かないので drop-shadow で同じ濃緑ハローを当てる。 */
+.bg-ha-green svg {
+  filter:
+    drop-shadow(0 0 2px rgba(8, 30, 4, 0.55)) drop-shadow(0 0 3px rgba(8, 30, 4, 0.35));
+}
+
+/* 見出しは display 書体。 */
+.font-display {
+  font-family: var(--font-display);
+  font-feature-settings: "palt" 1;
+  letter-spacing: -0.01em;
+}
+
+/* グラス（半透明パネル）。ガラス越しの空気＝水滴/反射の世界観。
+   面はこれで統一し、ボタンだけは塗り（下の .btn 系・各 CTA）でくっきり見せる。 */
+.glass {
+  background-color: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(14px) saturate(1.1);
+  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+/* モーダル/ポップアップ等、文字を載せる前面パネルは濃いめのグラスで可読性を上げる。 */
+.glass-strong {
+  background-color: rgba(20, 18, 13, 0.72);
+  backdrop-filter: blur(20px) saturate(1.1);
+  -webkit-backdrop-filter: blur(20px) saturate(1.1);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+/* ページロードの staggered reveal（CSS-only・reduced-motion で無効）。 */
+@keyframes ha-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ha-rise {
+  animation: ha-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ha-rise {
+    animation: none;
+  }
+}
+
+/* 画像の blur-up リビール（#145・ProgressiveImage）。
+   デコード完了まで opacity:0 で隠し（帯状の上からの描画を見せない）、
+   data-loaded で blur+わずかな scale を解きながらフェードインさせる。 */
+.ha-reveal {
+  opacity: 0;
+  filter: blur(12px);
+  transform: scale(1.04);
+  transition:
+    opacity 0.6s ease,
+    filter 0.6s ease,
+    transform 0.6s ease;
+}
+
+.ha-reveal[data-loaded="true"] {
+  opacity: 1;
+  filter: blur(0);
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ha-reveal {
+    transition: none;
+  }
+}
+
+/* 期間フィルタの <input type="date"> をテーマに馴染ませる（#2/#3 blink）。
+   ネイティブ日付入力は既定でシステムフォント＋暗いカレンダーアイコンになり、暗いガラス地で
+   浮く（フォントが違う・右端のピッカーボタンが白くない）。color-scheme: dark でブラウザに
+   ダーク前提の描画をさせ（ピッカーアイコンが明色＝白寄りに・ポップアップも暗色に）、
+   font も本文へ合わせる。
+   ※ 日付の区切り（/ か -）と桁順は OS/ブラウザのロケール依存で、CSS/HTML では変更できない
+     （ネイティブ日付ピッカーの制約）。 */
+.ha-date {
+  color-scheme: dark;
+  font-family: inherit;
+}
+.ha-date::-webkit-datetime-edit {
+  font-family: inherit;
+}
+.ha-date::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+}
+
