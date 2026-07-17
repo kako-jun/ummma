@@ -63,7 +63,6 @@ describe("GenreTagPicker", () => {
   });
 
   it("自由入力の内容を保ったままプリセットを追加する（カンマ区切りで合成）", async () => {
-    const user = userEvent.setup();
     render(<GenreTagPicker value="隠れ家" onChange={() => {}} />);
     // 自由入力の値がプリセットの active 判定を壊さないこと（隠れ家は非プリセットなので全チップ非活性）。
     expect(screen.getByRole("button", { name: "ラーメン" })).toHaveAttribute("aria-pressed", "false");
