@@ -45,10 +45,10 @@ function makePost(overrides: Partial<FeedPost> = {}): FeedPost {
     id: "id1",
     pubkey: "pk1",
     createdAt: 1000,
-    caption: "開花した #アガベ",
+    caption: "完食した #ラーメン",
     imageUrls: ["https://example.com/a.jpg"],
     imageUrl: "https://example.com/a.jpg",
-    hashtags: ["アガベ"],
+    hashtags: ["ラーメン"],
     shotDates: [],    ...overrides,
   };
 }
@@ -58,10 +58,10 @@ const noop = () => {};
 function makeMultiPhotoPost(overrides: Partial<FeedPost> = {}): FeedPost {
   return makePost({
     id: "multi1",
-    caption: "成長記録 #アガベ",
+    caption: "実食記録 #ラーメン",
     imageUrls: ["https://example.com/one.jpg", "https://example.com/two.jpg"],
     imageUrl: "https://example.com/one.jpg",
-    hashtags: ["アガベ"],
+    hashtags: ["ラーメン"],
     ...overrides,
   });
 }
@@ -157,9 +157,9 @@ describe("PostCard", () => {
     const restore = mockSizes(0, 0); // clip なし
     try {
       render(<PostCard post={makePost()} index={0} now={2000} onOpen={noop} onSelectHashtag={noop} />);
-      // 本文は #アガベ を含まない（タグは右の列へ）。
-      expect(screen.getByText("開花した")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "#アガベ" })).toBeInTheDocument();
+      // 本文は #ラーメン を含まない（タグは右の列へ）。
+      expect(screen.getByText("完食した")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "#ラーメン" })).toBeInTheDocument();
     } finally {
       restore();
     }
@@ -200,7 +200,7 @@ describe("PostCard", () => {
       const user = userEvent.setup();
       render(
         <PostCard
-          post={makePost({ caption: "とても長い栽培ログ。".repeat(50) })}
+          post={makePost({ caption: "とても長い実食ログ。".repeat(50) })}
           index={0}
           now={2000}
           onOpen={noop}
@@ -224,7 +224,7 @@ describe("PostCard", () => {
       try {
         render(
           <PostCard
-            post={makePost({ caption: "開花した #アガベ" })}
+            post={makePost({ caption: "完食した #ラーメン" })}
             index={0}
             now={2000}
             onOpen={noop}
@@ -245,7 +245,7 @@ describe("PostCard", () => {
       try {
         render(
           <PostCard
-            post={makePost({ caption: "開花した #アガベ" })}
+            post={makePost({ caption: "完食した #ラーメン" })}
             index={0}
             now={2000}
             onOpen={noop}
@@ -267,7 +267,7 @@ describe("PostCard", () => {
       try {
         render(
           <PostCard
-            post={makePost({ caption: "とても長い栽培ログ。".repeat(50) })}
+            post={makePost({ caption: "とても長い実食ログ。".repeat(50) })}
             index={0}
             now={2000}
             onOpen={noop}
@@ -288,7 +288,7 @@ describe("PostCard", () => {
       try {
         render(
           <PostCard
-            post={makePost({ caption: "とても長い栽培ログ。".repeat(50) })}
+            post={makePost({ caption: "とても長い実食ログ。".repeat(50) })}
             index={0}
             now={2000}
             onOpen={noop}
@@ -316,7 +316,7 @@ describe("PostCard", () => {
         const user = userEvent.setup();
         render(
           <PostCard
-            post={makePost({ caption: "とても長い栽培ログ。".repeat(50) })}
+            post={makePost({ caption: "とても長い実食ログ。".repeat(50) })}
             index={0}
             now={2000}
             onOpen={noop}
@@ -340,7 +340,7 @@ describe("PostCard", () => {
         const onOpen = vi.fn();
         render(
           <PostCard
-            post={makePost({ caption: "とても長い栽培ログ。".repeat(50) })}
+            post={makePost({ caption: "とても長い実食ログ。".repeat(50) })}
             index={0}
             now={2000}
             onOpen={onOpen}
@@ -365,7 +365,7 @@ describe("PostCard", () => {
         const onOpen = vi.fn();
         render(
           <PostCard
-            post={makePost({ caption: "とても長い栽培ログ。".repeat(50) })}
+            post={makePost({ caption: "とても長い実食ログ。".repeat(50) })}
             index={0}
             now={2000}
             onOpen={onOpen}
@@ -390,7 +390,7 @@ describe("PostCard", () => {
         const onOpen = vi.fn();
         render(
           <PostCard
-            post={makeMultiPhotoPost({ caption: "とても長い成長記録。".repeat(50) })}
+            post={makeMultiPhotoPost({ caption: "とても長い実食記録。".repeat(50) })}
             index={0}
             now={2000}
             onOpen={onOpen}
@@ -443,7 +443,7 @@ describe("PostCard", () => {
       render(
         <PostCard post={makePost()} index={0} now={2000} onOpen={(i) => opened.push(i)} onSelectHashtag={noop} />,
       );
-      await user.click(screen.getByRole("button", { name: "開花した #アガベ" }));
+      await user.click(screen.getByRole("button", { name: "完食した #ラーメン" }));
       expect(opened).toEqual([0]);
     } finally {
       restore();
@@ -459,7 +459,7 @@ describe("PostCard", () => {
         <PostCard post={makePost()} index={0} now={2000} onOpen={(i) => opened.push(i)} onSelectHashtag={noop} />,
       );
       // 写真でもタグでもない本文テキストをクリック → カード全体クリックで拡大。
-      await user.click(screen.getByText("開花した"));
+      await user.click(screen.getByText("完食した"));
       expect(opened).toEqual([0]);
     } finally {
       restore();
@@ -481,8 +481,8 @@ describe("PostCard", () => {
           onSelectHashtag={(t) => picked.push(t)}
         />,
       );
-      await user.click(screen.getByRole("button", { name: "#アガベ" }));
-      expect(picked).toEqual(["アガベ"]);
+      await user.click(screen.getByRole("button", { name: "#ラーメン" }));
+      expect(picked).toEqual(["ラーメン"]);
       expect(opened).toBe(0); // stopPropagation でカード拡大は発火しない
     } finally {
       restore();
@@ -503,7 +503,7 @@ describe("PostCard", () => {
           onSelectHashtag={noop}
         />,
       );
-      expect(screen.getByRole("img", { name: "成長記録 #アガベ 1枚目" })).toHaveAttribute(
+      expect(screen.getByRole("img", { name: "実食記録 #ラーメン 1枚目" })).toHaveAttribute(
         "src",
         "https://example.com/one.jpg",
       );
@@ -511,7 +511,7 @@ describe("PostCard", () => {
 
       await user.click(screen.getByRole("button", { name: "次の写真" }));
 
-      expect(screen.getByRole("img", { name: "成長記録 #アガベ 2枚目" })).toHaveAttribute(
+      expect(screen.getByRole("img", { name: "実食記録 #ラーメン 2枚目" })).toHaveAttribute(
         "src",
         "https://example.com/two.jpg",
       );
@@ -538,7 +538,7 @@ describe("PostCard", () => {
       );
 
       await user.click(screen.getByRole("button", { name: "次の写真" }));
-      await user.click(screen.getByRole("button", { name: "成長記録 #アガベ" }));
+      await user.click(screen.getByRole("button", { name: "実食記録 #ラーメン" }));
 
       expect(opened).toEqual([1]);
     } finally {
@@ -562,7 +562,7 @@ describe("PostCard", () => {
       );
 
       await user.click(screen.getByRole("button", { name: "次の写真" }));
-      await user.click(screen.getByText("成長記録"));
+      await user.click(screen.getByText("実食記録"));
 
       expect(opened).toEqual([1]);
     } finally {
@@ -578,7 +578,7 @@ describe("PostCard", () => {
 
       await user.click(screen.getByRole("button", { name: "前の写真" }));
 
-      expect(screen.getByRole("img", { name: "成長記録 #アガベ 2枚目" })).toHaveAttribute(
+      expect(screen.getByRole("img", { name: "実食記録 #ラーメン 2枚目" })).toHaveAttribute(
         "src",
         "https://example.com/two.jpg",
       );
@@ -620,18 +620,18 @@ describe("PostCard", () => {
           onSelectHashtag={noop}
         />,
       );
-      const area = photoTouchArea(screen.getByRole("img", { name: "成長記録 #アガベ 1枚目" }));
+      const area = photoTouchArea(screen.getByRole("img", { name: "実食記録 #ラーメン 1枚目" }));
 
       fireEvent.touchStart(area, { touches: [{ clientX: 200, clientY: 100 }] });
       fireEvent.touchEnd(area, { changedTouches: [{ clientX: 80, clientY: 105 }] });
-      expect(screen.getByRole("img", { name: "成長記録 #アガベ 2枚目" })).toHaveAttribute(
+      expect(screen.getByRole("img", { name: "実食記録 #ラーメン 2枚目" })).toHaveAttribute(
         "src",
         "https://example.com/two.jpg",
       );
 
       fireEvent.touchStart(area, { touches: [{ clientX: 80, clientY: 100 }] });
       fireEvent.touchEnd(area, { changedTouches: [{ clientX: 200, clientY: 95 }] });
-      expect(screen.getByRole("img", { name: "成長記録 #アガベ 1枚目" })).toHaveAttribute(
+      expect(screen.getByRole("img", { name: "実食記録 #ラーメン 1枚目" })).toHaveAttribute(
         "src",
         "https://example.com/one.jpg",
       );
@@ -645,7 +645,7 @@ describe("PostCard", () => {
     const restoreMotion = stubReducedMotion(false);
     try {
       render(<PostCard post={makeMultiPhotoPost()} index={0} now={2000} onOpen={noop} onSelectHashtag={noop} />);
-      const img = screen.getByRole("img", { name: "成長記録 #アガベ 1枚目" });
+      const img = screen.getByRole("img", { name: "実食記録 #ラーメン 1枚目" });
       const blurWrapper = img.parentElement!;
       const area = photoTouchArea(img);
 
@@ -676,15 +676,15 @@ describe("PostCard", () => {
           onSelectHashtag={noop}
         />,
       );
-      const img = screen.getByRole("img", { name: "成長記録 #アガベ 1枚目" });
-      const button = screen.getByRole("button", { name: "成長記録 #アガベ" });
+      const img = screen.getByRole("img", { name: "実食記録 #ラーメン 1枚目" });
+      const button = screen.getByRole("button", { name: "実食記録 #ラーメン" });
       const area = photoTouchArea(img);
 
       fireEvent.touchStart(area, { touches: [{ clientX: 200, clientY: 100 }] });
       fireEvent.touchEnd(area, { changedTouches: [{ clientX: 80, clientY: 105 }] });
       fireEvent.click(button);
 
-      expect(screen.getByRole("img", { name: "成長記録 #アガベ 2枚目" })).toBeInTheDocument();
+      expect(screen.getByRole("img", { name: "実食記録 #ラーメン 2枚目" })).toBeInTheDocument();
       expect(opened).toBe(0);
     } finally {
       restore();
@@ -707,9 +707,9 @@ describe("PostCard", () => {
         />,
       );
 
-      await user.click(screen.getByRole("button", { name: "#アガベ" }));
+      await user.click(screen.getByRole("button", { name: "#ラーメン" }));
 
-      expect(picked).toEqual(["アガベ"]);
+      expect(picked).toEqual(["ラーメン"]);
       expect(opened).toBe(0);
     } finally {
       restore();
@@ -733,7 +733,7 @@ describe("PostCard", () => {
       expect(screen.queryByRole("button", { name: "前の写真" })).toBeNull();
       expect(screen.queryByRole("button", { name: "次の写真" })).toBeNull();
       expect(screen.queryByText(/\d+\/\d+/)).toBeNull();
-      expect(screen.getByText("開花した")).toBeInTheDocument();
+      expect(screen.getByText("完食した")).toBeInTheDocument();
     } finally {
       restore();
     }
@@ -747,7 +747,7 @@ describe("PostCard", () => {
       render(
         <LocaleProvider value="en">
           <PostCard
-            post={makePost({ hashtags: ["多肉植物"] })}
+            post={makePost({ hashtags: ["ジャンクフード"] })}
             index={0}
             now={2000}
             onOpen={noop}
@@ -755,8 +755,8 @@ describe("PostCard", () => {
           />
         </LocaleProvider>,
       );
-      await user.click(screen.getByRole("button", { name: "#多肉植物" }));
-      expect(picked).toEqual(["多肉植物"]);
+      await user.click(screen.getByRole("button", { name: "#ジャンクフード" }));
+      expect(picked).toEqual(["ジャンクフード"]);
     } finally {
       restore();
     }
@@ -772,10 +772,10 @@ describe("PostCard", () => {
           now={2000}
           onOpen={noop}
           onSelectHashtag={noop}
-          profile={{ name: "カコ栽培家", picture: null, about: null, websites: [] }}
+          profile={{ name: "カコ食いしん坊", picture: null, about: null, websites: [] }}
         />,
       );
-      expect(screen.getByText("カコ栽培家")).toBeInTheDocument();
+      expect(screen.getByText("カコ食いしん坊")).toBeInTheDocument();
     } finally {
       restore();
     }
@@ -838,11 +838,11 @@ describe("PostCard", () => {
       rerender(
         <PostCard
           {...props}
-          profile={{ name: "  花子  ", picture: null, about: null, websites: [] }}
+          profile={{ name: "  みかん  ", picture: null, about: null, websites: [] }}
         />,
       );
       expect(screen.queryByText("名無しさん")).not.toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "花子 のプロフィール" })).toHaveTextContent("花子");
+      expect(screen.getByRole("link", { name: "みかん のプロフィール" })).toHaveTextContent("みかん");
     } finally {
       restore();
     }

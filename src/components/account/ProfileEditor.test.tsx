@@ -31,7 +31,7 @@ describe("ProfileEditor (#35 Piece3)", () => {
     uploadImage.mockReset().mockResolvedValue({ url: "https://image.nostr.build/x.jpg" });
     localStorage.clear();
     // ユーザー名・鍵を設定済みにする（名前ゲートを通す）。
-    localStorage.setItem("ummma:name", "テスト栽培家");
+    localStorage.setItem("ummma:name", "テスト食いしん坊");
     localStorage.setItem("ummma:sk", "67dea2ed018072d675f5415ecfaed7d2597555e202d85b3d65ea4e58d2d92ffa");
   });
 
@@ -39,7 +39,7 @@ describe("ProfileEditor (#35 Piece3)", () => {
 
   it("既定は折りたたみ、編集で開く", async () => {
     render(<ProfileEditor />);
-    expect(screen.getByText("テスト栽培家")).toBeInTheDocument();
+    expect(screen.getByText("テスト食いしん坊")).toBeInTheDocument();
     // 折りたたみ時は about 入力は無い。
     expect(screen.queryByLabelText("自己紹介")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /編集/ }));
@@ -50,7 +50,7 @@ describe("ProfileEditor (#35 Piece3)", () => {
     const { container } = render(<ProfileEditor bare />);
     // 名前は上の AccountName が主表示するので、bare の見出しは重複させない。
     expect(screen.getByText("プロフィール")).toBeInTheDocument();
-    expect(screen.queryByText("テスト栽培家")).not.toBeInTheDocument();
+    expect(screen.queryByText("テスト食いしん坊")).not.toBeInTheDocument();
     // 外側のガラスカードは親（統合カード）に委ねる＝自分では描かない。
     expect(container.querySelector(".glass")).toBeNull();
     expect(container.querySelector("section")?.className).not.toContain("glass");
@@ -70,16 +70,16 @@ describe("ProfileEditor (#35 Piece3)", () => {
     const user = userEvent.setup();
     render(<ProfileEditor />);
     await user.click(screen.getByRole("button", { name: /編集/ }));
-    await user.type(screen.getByLabelText("自己紹介"), "アガベ育ててます");
+    await user.type(screen.getByLabelText("自己紹介"), "ラーメン食べてます");
     await user.click(screen.getByRole("button", { name: "＋ サイトを追加" }));
     await user.type(screen.getByLabelText("サイト 1 の URL"), "https://llll-ll.com");
     await user.click(screen.getByRole("button", { name: "保存" }));
 
     await waitFor(() => expect(saveProfile).toHaveBeenCalledTimes(1));
     expect(saveProfile).toHaveBeenCalledWith({
-      name: "テスト栽培家",
+      name: "テスト食いしん坊",
       picture: null,
-      about: "アガベ育ててます",
+      about: "ラーメン食べてます",
       websites: ["https://llll-ll.com"],
     });
     expect(await screen.findByText("保存しました。")).toBeInTheDocument();
@@ -131,7 +131,7 @@ describe("ProfileEditor (#35 Piece3)", () => {
     expect(screen.getByText("先にハンドルネームを登録してください。")).toBeInTheDocument();
 
     // AccountName で名前を新規登録した直後を模す（MyGrid の accountName state 更新に相当）。
-    rerender(<ProfileEditor nameHint="新参の栽培家" />);
+    rerender(<ProfileEditor nameHint="新参の食いしん坊" />);
 
     await waitFor(() => expect(screen.getByRole("button", { name: /編集/ })).not.toBeDisabled());
     expect(screen.queryByText("先にハンドルネームを登録してください。")).not.toBeInTheDocument();
@@ -179,7 +179,7 @@ describe("ProfileEditor (#35 Piece3)", () => {
       JSON.stringify({ picture: null, about: null, websites: [] }),
     );
     fetchMyProfileResilient.mockResolvedValue({
-      name: "テスト栽培家",
+      name: "テスト食いしん坊",
       picture: null,
       about: null,
       websites: ["https://midori-en.example.com", "https://x.com/midori_test"],
@@ -208,7 +208,7 @@ describe("ProfileEditor (#35 Piece3)", () => {
       JSON.stringify({ picture: null, about: null, websites: ["https://local-only.example.com"] }),
     );
     fetchMyProfileResilient.mockResolvedValue({
-      name: "テスト栽培家",
+      name: "テスト食いしん坊",
       picture: null,
       about: null,
       websites: ["https://relay-different.example.com"],
@@ -253,7 +253,7 @@ describe("ProfileEditor 秘密鍵バックアップ欄（#213）", () => {
     saveProfile.mockReset().mockResolvedValue({ id: "evt1" });
     uploadImage.mockReset().mockResolvedValue({ url: "https://image.nostr.build/x.jpg" });
     localStorage.clear();
-    localStorage.setItem("ummma:name", "テスト栽培家");
+    localStorage.setItem("ummma:name", "テスト食いしん坊");
     localStorage.setItem("ummma:sk", "67dea2ed018072d675f5415ecfaed7d2597555e202d85b3d65ea4e58d2d92ffa");
   });
 
@@ -381,7 +381,7 @@ describe("ProfileEditor 秘密鍵バックアップ欄（#213）", () => {
     await waitFor(() => expect(saveProfile).toHaveBeenCalledTimes(1));
     // 完全一致: nsec を含まない初期 payload のみ（picture:null, about:"", websites:[]）。
     expect(saveProfile).toHaveBeenCalledWith({
-      name: "テスト栽培家",
+      name: "テスト食いしん坊",
       picture: null,
       about: "",
       websites: [],
@@ -398,7 +398,7 @@ describe("ProfileEditor 秘密鍵バックアップ欄（#213）", () => {
 
     await waitFor(() => expect(saveProfile).toHaveBeenCalledTimes(1));
     expect(saveProfile).toHaveBeenCalledWith({
-      name: "テスト栽培家",
+      name: "テスト食いしん坊",
       picture: null,
       about: "",
       websites: [],

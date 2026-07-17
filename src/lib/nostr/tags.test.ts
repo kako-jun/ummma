@@ -20,23 +20,23 @@ describe("buildAutoTags", () => {
 
 describe("extractHashtags", () => {
   it("英字のハッシュタグを抽出する", () => {
-    expect(extractHashtags("育てた #agave かっこいい")).toEqual(["agave"]);
+    expect(extractHashtags("食べた #ramen うまい")).toEqual(["ramen"]);
   });
 
   it("日本語（ひらがな・カタカナ・CJK）のハッシュタグを抽出する", () => {
-    expect(extractHashtags("開花した #アガベ #パキポ #植物")).toEqual(["アガベ", "パキポ", "植物"]);
+    expect(extractHashtags("完食した #ラーメン #ジャンクフード #食べ物")).toEqual(["ラーメン", "ジャンクフード", "食べ物"]);
   });
 
   it("先頭の # を抽出する", () => {
-    expect(extractHashtags("#アガベ が咲いた")).toEqual(["アガベ"]);
+    expect(extractHashtags("#ラーメン が来た")).toEqual(["ラーメン"]);
   });
 
   it("空白の後の # を抽出する", () => {
-    expect(extractHashtags("今日は #種まき した")).toEqual(["種まき"]);
+    expect(extractHashtags("今日は #自炊 した")).toEqual(["自炊"]);
   });
 
   it("重複は出現順を保ちつつ除去する", () => {
-    expect(extractHashtags("#アガベ いいね #アガベ 最高 #パキポ")).toEqual(["アガベ", "パキポ"]);
+    expect(extractHashtags("#ラーメン いいね #ラーメン 最高 #ジャンクフード")).toEqual(["ラーメン", "ジャンクフード"]);
   });
 
   it("単語内の # は抽出しない（a#b は非該当）", () => {
@@ -52,17 +52,17 @@ describe("extractHashtags", () => {
   });
 
   it("大小文字はそのまま保持する", () => {
-    expect(extractHashtags("#Agave と #agave は別")).toEqual(["Agave", "agave"]);
+    expect(extractHashtags("#Ramen と #ramen は別")).toEqual(["Ramen", "ramen"]);
   });
 });
 
 describe("stripHashtags", () => {
   it("末尾のタグを除いて本文だけ返す", () => {
-    expect(stripHashtags("開花した #アガベ #パキポ")).toBe("開花した");
+    expect(stripHashtags("完食した #ラーメン #ジャンクフード")).toBe("完食した");
   });
 
   it("文中・先頭のタグも除き、余分な空白を畳む", () => {
-    expect(stripHashtags("#アガベ が #種まき から咲いた")).toBe("が から咲いた");
+    expect(stripHashtags("#ラーメン が #自炊 から生まれた")).toBe("が から生まれた");
   });
 
   it("単語内の # は本文として残す（a#b は非タグ）", () => {
@@ -74,11 +74,11 @@ describe("stripHashtags", () => {
   });
 
   it("タグだけの本文は空文字になる", () => {
-    expect(stripHashtags("#アガベ #パキポ")).toBe("");
+    expect(stripHashtags("#ラーメン #ジャンクフード")).toBe("");
   });
 
   it("全角空白区切りのタグを除去し、残った連続空白を畳む", () => {
-    expect(stripHashtags("開花　#アガベ　最高")).toBe("開花 最高");
+    expect(stripHashtags("完食　#ラーメン　最高")).toBe("完食 最高");
   });
 
   it("タグが無ければそのまま（trim のみ）", () => {

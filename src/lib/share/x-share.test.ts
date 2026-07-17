@@ -36,21 +36,21 @@ describe("weightedLengthX", () => {
 
 describe("buildXShareParts — 単一パート（採番なし）", () => {
   it("短い caption は1パートで採番が付かない", () => {
-    const parts = buildXShareParts("アガベ かわいい", [], "");
+    const parts = buildXShareParts("ラーメン うまい", [], "");
     expect(parts).toHaveLength(1);
-    expect(parts[0]).toBe("アガベ かわいい");
+    expect(parts[0]).toBe("ラーメン うまい");
     expect(parts[0]).not.toMatch(/\(\d+\/\d+\)/);
   });
 
   it("パーマリンクは末尾に \\n\\n 区切りで付く", () => {
-    const parts = buildXShareParts("葉が出た", [], "https://njump.me/nevent1xyz");
+    const parts = buildXShareParts("湯気が立った", [], "https://njump.me/nevent1xyz");
     expect(parts).toHaveLength(1);
-    expect(parts[0]).toBe("葉が出た\n\nhttps://njump.me/nevent1xyz");
+    expect(parts[0]).toBe("湯気が立った\n\nhttps://njump.me/nevent1xyz");
   });
 
   it("ハッシュタグは先頭パートに付く", () => {
-    const parts = buildXShareParts("メモ", ["アガベ", "塊根"], "");
-    expect(parts[0]).toBe("メモ\n\n#アガベ #塊根");
+    const parts = buildXShareParts("メモ", ["ラーメン", "ジャンクフード"], "");
+    expect(parts[0]).toBe("メモ\n\n#ラーメン #ジャンクフード");
   });
 
   it("caption が空（写真のみ）ならパーマリンク単体＝先頭に空行を付けない", () => {
@@ -94,12 +94,12 @@ describe("buildXShareParts — 複数パート分割と採番", () => {
   });
 
   it("ハッシュタグは先頭パートのみ、パーマリンクは最終パートのみ", () => {
-    const parts = buildXShareParts(longCjk, ["アガベ"], "https://njump.me/nevent1tail");
+    const parts = buildXShareParts(longCjk, ["ラーメン"], "https://njump.me/nevent1tail");
     expect(parts.length).toBeGreaterThan(1);
     // 先頭パートにだけハッシュタグ。
-    expect(parts[0]).toContain("#アガベ");
+    expect(parts[0]).toContain("#ラーメン");
     for (const part of parts.slice(1)) {
-      expect(part).not.toContain("#アガベ");
+      expect(part).not.toContain("#ラーメン");
     }
     // 最終パートにだけパーマリンク。
     const last = parts[parts.length - 1]!;
@@ -194,9 +194,9 @@ describe("buildXShareWhole — 全文（無分割）", () => {
 
 describe("getXIntentUrl", () => {
   it("text を encodeURIComponent して intent URL を作る", () => {
-    const url = getXIntentUrl("こんにちは #植物");
+    const url = getXIntentUrl("こんにちは #食べ物");
     expect(url.startsWith("https://twitter.com/intent/tweet?text=")).toBe(true);
-    expect(url).toContain(encodeURIComponent("こんにちは #植物"));
+    expect(url).toContain(encodeURIComponent("こんにちは #食べ物"));
   });
 });
 

@@ -45,7 +45,7 @@ function makePost(overrides: Partial<FeedPost> & { id: string }): FeedPost {
     id: overrides.id,
     pubkey: overrides.pubkey ?? "0".repeat(64),
     createdAt: overrides.createdAt ?? Math.floor(Date.now() / 1000),
-    caption: overrides.caption ?? "開花した",
+    caption: overrides.caption ?? "完食した",
     imageUrls: overrides.imageUrls ?? [overrides.imageUrl ?? `https://image.nostr.build/${overrides.id}.jpg`],
     imageUrl: overrides.imageUrl ?? `https://image.nostr.build/${overrides.id}.jpg`,
     hashtags: overrides.hashtags ?? [],
@@ -925,30 +925,30 @@ describe("PostDetail いいねリアクション表示", () => {
     fetchReactionState.mockResolvedValue({ count: 0, myReactionId: undefined });
     render(
       <PostDetail
-        post={makePost({ id: "t1", caption: "きれいに咲いた #アガベ", hashtags: ["アガベ"] })}
+        post={makePost({ id: "t1", caption: "きれいに食べた #ラーメン", hashtags: ["ラーメン"] })}
         onClose={() => {}}
         onSelectHashtag={() => {}}
       />,
     );
     // モーダルは body にポータルされるので container でなく dialog を起点に探す。
     const body = screen.getByRole("dialog").querySelector("p.whitespace-pre-wrap");
-    expect(body?.textContent).toBe("きれいに咲いた");
+    expect(body?.textContent).toBe("きれいに食べた");
     expect(body?.textContent).not.toContain("#");
     // タグは下のチップ（ボタン）にだけ出る。
-    expect(screen.getByRole("button", { name: "#アガベ" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "#ラーメン" })).toBeInTheDocument();
   });
 
   it("タグだけの投稿は本文 <p> を出さない（空段落の余白を作らない・#43）", async () => {
     fetchReactionState.mockResolvedValue({ count: 0, myReactionId: undefined });
     render(
       <PostDetail
-        post={makePost({ id: "t2", caption: "#アガベ #多肉", hashtags: ["アガベ", "多肉"] })}
+        post={makePost({ id: "t2", caption: "#ラーメン #ジャンクフード", hashtags: ["ラーメン", "ジャンクフード"] })}
         onClose={() => {}}
         onSelectHashtag={() => {}}
       />,
     );
     expect(screen.getByRole("dialog").querySelector("p.whitespace-pre-wrap")).toBeNull();
-    expect(screen.getByRole("button", { name: "#アガベ" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "#ラーメン" })).toBeInTheDocument();
   });
 
   it("X でシェア（短文）= 1クリックで X intent を開く・採番なし（#37）", async () => {
@@ -957,7 +957,7 @@ describe("PostDetail いいねリアクション表示", () => {
     render(
       <PostDetail
         // permalink（UMMMA! 内 /p/<nevent>）は 64hex の id を要求するため有効な id を使う。
-        post={makePost({ id: "e".repeat(64), caption: "開花した #アガベ", hashtags: ["アガベ"] })}
+        post={makePost({ id: "e".repeat(64), caption: "完食した #ラーメン", hashtags: ["ラーメン"] })}
         onClose={() => {}}
         onSelectHashtag={() => {}}
       />,
@@ -971,7 +971,7 @@ describe("PostDetail いいねリアクション表示", () => {
     expect(url.startsWith("https://twitter.com/intent/tweet?text=")).toBe(true);
     const text = decodeURIComponent(url.replace("https://twitter.com/intent/tweet?text=", ""));
     // 生 caption（インライン #タグ込み）を共有し、採番は付かない。UMMMA! 内パーマリンクが末尾に付く。
-    expect(text).toContain("開花した #アガベ");
+    expect(text).toContain("完食した #ラーメン");
     expect(text).not.toMatch(/\(\d+\/\d+\)/);
     expect(text).toContain("https://ummma.llll-ll.com/p/");
     open.mockRestore();

@@ -28,7 +28,7 @@ vi.mock("../../lib/nostr/client.ts", () => ({
 vi.mock("../../lib/nostr/keys.ts", () => ({
   getPublicKeyHex: (...a: unknown[]) => getPublicKeyHex(...a),
   // CitizenStats（#272・活動スタッツ）が市民レベル判定に使う。テストでは名乗り済み（市民）固定。
-  getDisplayName: () => "テスト栽培家",
+  getDisplayName: () => "テスト食いしん坊",
 }));
 vi.mock("../account/AccountName.tsx", () => ({ default: () => <div data-testid="account-name" /> }));
 vi.mock("../account/ProfileEditor.tsx", () => ({ default: () => <div data-testid="profile-editor" /> }));
@@ -39,13 +39,13 @@ const post: FeedPost = {
   id: "id1",
   pubkey: "a".repeat(64),
   createdAt: 1000,
-  caption: "うちのアガベ",
+  caption: "うちのラーメン",
   imageUrls: ["https://example.com/a.jpg"],
   imageUrl: "https://example.com/a.jpg",
   hashtags: [],
   shotDates: [],};
 
-describe("MyGrid（あなたの植物・#28/#101）", () => {
+describe("MyGrid（あなたの食べ物・#28/#101）", () => {
   beforeEach(() => {
     fetchMyPosts.mockReset().mockResolvedValue([post]);
     deletePost.mockReset().mockResolvedValue({ noteDeleted: true, imageDeleted: true });
@@ -59,7 +59,7 @@ describe("MyGrid（あなたの植物・#28/#101）", () => {
     const user = userEvent.setup();
     render(<MyGrid />);
     // 投稿読み込み後、サムネ（開くボタン＝caption が aria-label）が出る。
-    const thumb = await screen.findByRole("button", { name: "うちのアガベ" });
+    const thumb = await screen.findByRole("button", { name: "うちのラーメン" });
     expect(screen.queryByRole("dialog")).toBeNull();
     await user.click(thumb);
     const dialog = await screen.findByRole("dialog", { name: "投稿の詳細" });
@@ -81,6 +81,6 @@ describe("MyGrid（あなたの植物・#28/#101）", () => {
     const dialog = await screen.findByRole("dialog", { name: "投稿を編集" });
     expect(dialog).toBeInTheDocument();
     // 本文が元投稿でプリフィルされている。
-    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("うちのアガベ");
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("うちのラーメン");
   });
 });

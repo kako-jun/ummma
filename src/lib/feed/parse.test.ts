@@ -15,10 +15,10 @@ import type { NostrEvent } from "../nostr/types.ts";
 
 describe("parseProfileName", () => {
   it("kind:0 content の name を返す", () => {
-    expect(parseProfileName('{"name":"カコ栽培家","about":"x"}')).toBe("カコ栽培家");
+    expect(parseProfileName('{"name":"カコ食いしん坊","about":"x"}')).toBe("カコ食いしん坊");
   });
   it("前後空白は trim する", () => {
-    expect(parseProfileName('{"name":"  葉子  "}')).toBe("葉子");
+    expect(parseProfileName('{"name":"  あんこ  "}')).toBe("あんこ");
   });
   it("name 無し・空・不正 JSON は null", () => {
     expect(parseProfileName('{"about":"x"}')).toBeNull();
@@ -30,11 +30,11 @@ describe("parseProfileName", () => {
 describe("parseProfile (#35)", () => {
   it("name / picture / about / websites を取り出す", () => {
     const p = parseProfile(
-      '{"name":"カコ","picture":"https://x/a.jpg","about":"育てる","website":"https://kako.example"}',
+      '{"name":"カコ","picture":"https://x/a.jpg","about":"食べる","website":"https://kako.example"}',
     );
     expect(p.name).toBe("カコ");
     expect(p.picture).toBe("https://x/a.jpg");
-    expect(p.about).toBe("育てる");
+    expect(p.about).toBe("食べる");
     expect(p.websites).toEqual(["https://kako.example"]);
   });
 
@@ -53,7 +53,7 @@ describe("parseProfile (#35)", () => {
   });
 
   it("name 無しは display_name にフォールバック", () => {
-    expect(parseProfile('{"display_name":"葉子"}').name).toBe("葉子");
+    expect(parseProfile('{"display_name":"あんこ"}').name).toBe("あんこ");
   });
 
   it("不正 JSON は空 Profile", () => {
@@ -116,19 +116,19 @@ function makeEvent(overrides: Partial<NostrEvent> & { content: string }): NostrE
 
 describe("parsePost", () => {
   it("画像 URL を抽出して imageUrl にする", () => {
-    const post = parsePost(makeEvent({ content: "開花した\nhttps://image.nostr.build/abc.jpg" }));
+    const post = parsePost(makeEvent({ content: "完食した\nhttps://image.nostr.build/abc.jpg" }));
     expect(post.imageUrl).toBe("https://image.nostr.build/abc.jpg");
     expect(post.imageUrls).toEqual(["https://image.nostr.build/abc.jpg"]);
   });
 
   it("caption は画像 URL を除去して trim する（連続改行は畳む）", () => {
-    const post = parsePost(makeEvent({ content: "開花した #アガベ\n\nhttps://image.nostr.build/abc.jpg" }));
-    expect(post.caption).toBe("開花した #アガベ");
+    const post = parsePost(makeEvent({ content: "完食した #ラーメン\n\nhttps://image.nostr.build/abc.jpg" }));
+    expect(post.caption).toBe("完食した #ラーメン");
   });
 
   it("hashtags を本文から抽出する", () => {
-    const post = parsePost(makeEvent({ content: "開花 #アガベ #パキポ\nhttps://image.nostr.build/abc.png" }));
-    expect(post.hashtags).toEqual(["アガベ", "パキポ"]);
+    const post = parsePost(makeEvent({ content: "完食 #ラーメン #ジャンクフード\nhttps://image.nostr.build/abc.png" }));
+    expect(post.hashtags).toEqual(["ラーメン", "ジャンクフード"]);
   });
 
   it("shot_date タグから撮影日を distinct で読む（妥当な YYYY-MM-DD だけ・#324）", () => {
@@ -186,11 +186,11 @@ describe("parsePost", () => {
   });
 
   it("画像 URL が無ければ imageUrl は null、caption は本文そのまま", () => {
-    const post = parsePost(makeEvent({ content: "ただの一言 #植物" }));
+    const post = parsePost(makeEvent({ content: "ただの一言 #食べ物" }));
     expect(post.imageUrl).toBeNull();
     expect(post.imageUrls).toEqual([]);
-    expect(post.caption).toBe("ただの一言 #植物");
-    expect(post.hashtags).toEqual(["植物"]);
+    expect(post.caption).toBe("ただの一言 #食べ物");
+    expect(post.hashtags).toEqual(["食べ物"]);
   });
 
   it("空行（段落区切り）は残す（#65）", () => {
@@ -221,9 +221,9 @@ describe("parsePost", () => {
   });
 
   it("クエリ付き URL も抽出する", () => {
-    const post = parsePost(makeEvent({ content: "水やり\nhttps://image.nostr.build/x.webp?v=2" }));
+    const post = parsePost(makeEvent({ content: "実食\nhttps://image.nostr.build/x.webp?v=2" }));
     expect(post.imageUrl).toBe("https://image.nostr.build/x.webp?v=2");
-    expect(post.caption).toBe("水やり");
+    expect(post.caption).toBe("実食");
   });
 
   it("二重拡張子は最後の拡張子までを 1 URL として採る（貪欲）", () => {
@@ -341,19 +341,19 @@ describe("filterByHashtag", () => {
   function p(id: string, hashtags: string[]): FeedPost {
     return { id, pubkey: "pk", createdAt: 1, caption: "", imageUrls: [], imageUrl: null, hashtags, shotDates: [] };
   }
-  const posts = [p("a", ["アガベ", "パキポ"]), p("b", ["植物"]), p("c", ["Agave"])];
+  const posts = [p("a", ["ラーメン", "ジャンクフード"]), p("b", ["食べ物"]), p("c", ["Ramen"])];
 
   it("タグを含む投稿だけ返す", () => {
-    expect(filterByHashtag(posts, "パキポ").map((x) => x.id)).toEqual(["a"]);
+    expect(filterByHashtag(posts, "ジャンクフード").map((x) => x.id)).toEqual(["a"]);
   });
 
   it("含まないタグは空", () => {
-    expect(filterByHashtag(posts, "サボテン")).toEqual([]);
+    expect(filterByHashtag(posts, "うどん")).toEqual([]);
   });
 
   it("大小無視で一致する", () => {
-    expect(filterByHashtag(posts, "agave").map((x) => x.id)).toEqual(["c"]);
-    expect(filterByHashtag(posts, "AGAVE").map((x) => x.id)).toEqual(["c"]);
+    expect(filterByHashtag(posts, "ramen").map((x) => x.id)).toEqual(["c"]);
+    expect(filterByHashtag(posts, "RAMEN").map((x) => x.id)).toEqual(["c"]);
   });
 });
 
