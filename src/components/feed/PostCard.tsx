@@ -10,6 +10,7 @@ import {
 } from "react";
 import { authorHref, relativeTime, shortNpub, type FeedPost, type Profile } from "../../lib/feed/parse.ts";
 import { stripHashtags } from "../../lib/nostr/tags.ts";
+import { parseGenreTokens } from "../../lib/taste/genre.ts";
 import { shotDateRange, SHOT_DATE_RANGE_SEP } from "../../lib/feed/shotDate.ts";
 import { authorDisplayName, normalizeAuthorName } from "../../lib/feed/author.ts";
 import {
@@ -408,7 +409,16 @@ export default function PostCard({
         {/* 本文の右の空きスペースの縦列。最上部に種別/任意メタ/提供ラベルのチップ、その下にタグ。
             モバイルは横に wrap、デスクトップは縦並び。折りたたみ時はカード高さに収め clip
             （多すぎる時は2列に折り返さず下を見切る・#54。clip 時は「続きを読む」で展開）。 */}
-        {(post.postType !== null && post.postType !== undefined || post.label != null || post.hashtags.length > 0) && (
+        {(post.postType !== null && post.postType !== undefined ||
+          post.label != null ||
+          post.hashtags.length > 0 ||
+          // 任意メタ（都道府県/ジャンル/店名/商品名/価格）単独でも行を出す。PostMetaChips の
+          // hasAnything と同じ判定基準（種別/ラベルが無くメタだけの投稿でチップ行ごと消えていた不具合）。
+          post.meta?.prefecture !== undefined ||
+          parseGenreTokens(post.meta?.genre ?? "").length > 0 ||
+          post.meta?.shop !== undefined ||
+          post.meta?.product !== undefined ||
+          post.meta?.price !== undefined) && (
           <div
             ref={rightColRef}
             className={`flex flex-col items-start gap-2 px-4 pb-4 sm:p-5 sm:pl-0 shrink-0 sm:max-w-[11rem] ${
