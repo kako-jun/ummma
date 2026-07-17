@@ -129,7 +129,7 @@ export default function InstallPrompt({ lang = DEFAULT_LOCALE }: { lang?: Locale
       className="fixed bottom-3 right-3 left-3 sm:right-auto sm:bottom-5 sm:left-5 z-40 sm:max-w-sm glass-strong rounded-2xl shadow-lg p-4 ha-rise"
     >
       <div className="flex items-start gap-3">
-        {/* ホーム画面に追加される実アプリアイコン（ハノーバ市旗の H）を見せる＝何を追加するのか分かる。
+        {/* ホーム画面に追加される実アプリアイコン（UMMMA! 暫定アイコンの U）を見せる＝何を追加するのか分かる。
             汎用の芽アイコンの仮置きを廃止（#230・kako-jun 実機指摘）。icon.svg は全面塗りの正方形
             （角丸は持たない・#472）なので、バナー表示の角丸は CSS の rounded-xl で付ける。 */}
         <img src="/icon.svg" alt="" aria-hidden width={36} height={36} className="w-9 h-9 shrink-0 rounded-xl" />
