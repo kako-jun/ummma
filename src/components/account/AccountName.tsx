@@ -101,11 +101,11 @@ export default function AccountName({ onChange, promptLabel, bare = false }: Pro
           void doImport();
         }}
       >
-        <label htmlFor="hanoba-nsec" className="text-sm font-medium text-ha-green-deep">
+        <label htmlFor="ummma-nsec" className="text-sm font-medium text-ha-green-deep">
           {t("account.name.import.label")}
         </label>
         <ClearableInput
-          id="hanoba-nsec"
+          id="ummma-nsec"
           type="password"
           value={nsecDraft}
           onValueChange={setNsecDraft}
@@ -152,13 +152,13 @@ export default function AccountName({ onChange, promptLabel, bare = false }: Pro
           void save();
         }}
       >
-        <label htmlFor="hanoba-name" className="text-sm font-medium text-ha-green-deep">
+        <label htmlFor="ummma-name" className="text-sm font-medium text-ha-green-deep">
           {label}
         </label>
         <div className="flex items-center gap-2">
           <div className="flex-1">
             <ClearableInput
-              id="hanoba-name"
+              id="ummma-name"
               type="text"
               value={draft}
               onValueChange={setDraft}

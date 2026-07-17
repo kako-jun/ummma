@@ -217,7 +217,7 @@ export default function PostDetail({
       const target =
         initialFocusTarget === "like"
           ? likeButtonRef.current
-          : document.getElementById(`hanoba-comment-${post.id}`);
+          : document.getElementById(`ummma-comment-${post.id}`);
       if (!(target instanceof HTMLElement)) return;
       target.scrollIntoView({
         block: "center",

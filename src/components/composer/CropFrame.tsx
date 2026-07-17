@@ -106,7 +106,7 @@ export default function CropFrame({
   const sharpenEdge = -1.5 * sharpenAmount;
   const sharpenCenter = 1 + 6 * sharpenAmount;
   // トーンカーブ（翠露/土香）は焼き込みが canvas LUT、プレビューは従来どおり contrast() で近似する。
-  const previewFilter = [filter, toneCurvePreviewCss(toneCurve, toneAmount), sharpenAmount > 0 ? "url(#hanoba-sharpen-preview)" : null]
+  const previewFilter = [filter, toneCurvePreviewCss(toneCurve, toneAmount), sharpenAmount > 0 ? "url(#ummma-sharpen-preview)" : null]
     .filter((item): item is string => item !== null && item !== "")
     .join(" ") || "none";
 
@@ -189,7 +189,7 @@ export default function CropFrame({
     <div className="flex flex-col items-center gap-2">
       {sharpenAmount > 0 && (
         <svg aria-hidden="true" className="absolute h-0 w-0">
-          <filter id="hanoba-sharpen-preview" colorInterpolationFilters="sRGB">
+          <filter id="ummma-sharpen-preview" colorInterpolationFilters="sRGB">
             <feConvolveMatrix
               order="3"
               preserveAlpha="true"

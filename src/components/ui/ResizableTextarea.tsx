@@ -4,7 +4,7 @@
 // textareaRef・onKeyDown・children（候補ポップアップ）を渡して載せる。
 //
 // 使い方:
-//   <ResizableTextarea id="hanoba-about" label="自己紹介" value={v} onValueChange={setV} placeholder="…" />
+//   <ResizableTextarea id="ummma-about" label="自己紹介" value={v} onValueChange={setV} placeholder="…" />
 //   // ↑ label を渡すと内蔵 <label> で id と紐付ける（CaptionInput も label="ひとこと" を内蔵で渡す）。
 //   //   label を省くなら aria-label 等の a11y 名をネイティブ属性（{...rest}）で渡すこと。
 //

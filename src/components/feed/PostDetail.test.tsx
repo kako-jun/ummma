@@ -497,7 +497,7 @@ describe("PostDetail いいねリアクション表示", () => {
       }
     });
 
-    it('initialFocusTarget="comment" で hanoba-comment-${post.id} の入力へ scroll/focus する', async () => {
+    it('initialFocusTarget="comment" で ummma-comment-${post.id} の入力へ scroll/focus する', async () => {
       fetchReactionState.mockResolvedValue({ count: 0, myReactionId: undefined });
       const stubs = stubFocusFrame();
       try {
@@ -511,7 +511,7 @@ describe("PostDetail いいねリアクション表示", () => {
           />,
         );
         await screen.findByLabelText(likeAria(0));
-        const input = document.getElementById(`hanoba-comment-${post.id}`);
+        const input = document.getElementById(`ummma-comment-${post.id}`);
         expect(input).toBeInstanceOf(HTMLElement);
 
         stubs.runFrames();

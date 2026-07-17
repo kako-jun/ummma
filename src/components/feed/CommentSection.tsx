@@ -182,7 +182,7 @@ export default function CommentSection({ postId, onCountChange }: Props) {
       {/* 入力欄＋送信（主操作＝塗りの緑ボタンを右端・§5.6）。 */}
       <div className="flex flex-col gap-2">
         <ResizableTextarea
-          id={`hanoba-comment-${postId}`}
+          id={`ummma-comment-${postId}`}
           aria-label={t("comment.input.aria")}
           value={draft}
           onValueChange={setDraft}

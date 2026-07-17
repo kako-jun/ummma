@@ -124,7 +124,7 @@ export default function EditPost({ post, onClose, onEdited }: Props) {
         )}
 
         <ResizableTextarea
-          id="hanoba-edit-caption"
+          id="ummma-edit-caption"
           label={t("edit.caption.label")}
           value={caption}
           onValueChange={setCaption}

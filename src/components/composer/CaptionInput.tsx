@@ -137,7 +137,7 @@ export default function CaptionInput({ value, onChange, pool, focusEndSignal = 0
   return (
     <ResizableTextarea
       ref={textareaRef}
-      id="hanoba-caption"
+      id="ummma-caption"
       label={t("caption.label")}
       value={value}
       onValueChange={handleValueChange}

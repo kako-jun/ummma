@@ -283,7 +283,7 @@ export default function ProfileEditor({ bare = false, nameHint }: Props) {
 
           {/* 自己紹介（ひとこと入力欄と同一デザイン・glass＋下辺ドラッグバーで高さ調整・#188）。 */}
           <ResizableTextarea
-            id="hanoba-about"
+            id="ummma-about"
             label={t("account.profile.about.label")}
             value={about}
             onValueChange={(v) => {
