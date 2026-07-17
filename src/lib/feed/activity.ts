@@ -2,7 +2,7 @@
 //
 // #310 の「緑の総面積」（緑の貢献量・per-post）とは別軸で、**いつ・どれだけ投稿したか**を
 // 日別ヒートマップ（GitHub の草風カレンダー）と連続記録で静かに見せる。バッジ/演出は付けない
-// （脱ゲーム化＝事実の可視化だけ・#272）。すべて t:hanoba 投稿からのクライアント集計＝backendless。
+// （脱ゲーム化＝事実の可視化だけ・#272）。すべて t:ummma 投稿からのクライアント集計＝backendless。
 //
 // 日の境界は **鼓門 JST**（hanoba の時刻基準・天気/時刻演出と同じ）。`now` は引数で受け決定的
 // （Date.now を内部で呼ばない＝テスト容易・citizen.ts/ranking.ts と同方針）。
@@ -51,7 +51,7 @@ export function weekdayOf(dayIndex: number): number {
 export interface HeatCell {
   /** 暦日インデックス（パディングは null）。 */
   day: number | null;
-  /** その日の t:hanoba 投稿数（パディングは 0）。 */
+  /** その日の t:ummma 投稿数（パディングは 0）。 */
   count: number;
 }
 

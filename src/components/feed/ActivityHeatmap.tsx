@@ -7,7 +7,7 @@ import { useT, useLocale } from "../../lib/i18n/index.ts";
  * （週列×7曜日・濃淡=その日の投稿数）と連続記録で静かに見せる。#310 の緑グリッド（緑の貢献量・
  * per-post）とは別軸で補完的（こちらは投稿の頻度/継続）。バッジ/演出は付けない＝事実の可視化だけ。
  *
- * backendless＝t:hanoba 投稿のクライアント集計。集計は純関数 `lib/feed/activity.ts`（鼓門 JST・テスト済み）。
+ * backendless＝t:ummma 投稿のクライアント集計。集計は純関数 `lib/feed/activity.ts`（鼓門 JST・テスト済み）。
  */
 
 /** 草マスの濃淡（#440・撮影枚数 0〜3）。0=なし(faint) / 1=少 / 2=中 / 3〜=多。kako-jun「少が薄すぎ 0 と

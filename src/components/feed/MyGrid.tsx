@@ -18,7 +18,7 @@ type Status = "loading" | "error" | "loaded";
 
 /**
  * 「自分の植物」島（#28・client:only）。
- * - 自分の pubkey ＋ t:hanoba の投稿だけを取得して表示。
+ * - 自分の pubkey ＋ t:ummma の投稿だけを取得して表示。
  * - 各投稿を削除できる（NIP-09 kind:5 ＋ nostr.build 画像削除＝写真と一蓮托生）。
  * - 表示名（ユーザー名）は共通 AccountName で表示・変更（compose と同一の仕組み）。
  * 鍵・ネットワークはクライアントのみ（getPublicKeyHex / fetchMyPosts / deletePost）。
