@@ -1,0 +1,162 @@
+import { useEffect, useRef, useState } from "react";
+import { fetchDiscoverFiltered } from "../../lib/nostr/client.ts";
+import {
+  EMPTY_FILTER,
+  applyFilterToParams,
+  filterSummary,
+  isDefaultFilter,
+  parseFilter,
+  sameTagSet,
+  type DiscoverFilter,
+} from "../../lib/feed/discoverFilter.ts";
+import { type FeedPost } from "../../lib/feed/parse.ts";
+import { useT, LocaleProvider, resolveClientLocale, DEFAULT_LOCALE, type Locale } from "../../lib/i18n/index.ts";
+import { waitForSwCheck } from "../../lib/pwa/registerUpdate.ts";
+import PostGrid from "./PostGrid.tsx";
+import GenreFilter from "./GenreFilter.tsx";
+
+type Status = "idle" | "loading" | "error" | "loaded";
+
+/** 現在の URL から絞り込みタグを読む（クライアントのみ）。`?tags=` と旧 `?tag=` を parseFilter が吸収する（`?q=` は読まない・無視される）。 */
+function readTagsFromUrl(): string[] {
+  try {
+    return parseFilter(new URLSearchParams(window.location.search)).tags;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * discover（みんなの記録）の島（client:load）。**タグで絞るだけ**のシンプルな画面。
+ *
+ * - 絞り込み手段は `GenreFilter`（定番ジャンルのプリセットチップ＋自由入力）だけ。
+ * - タグ（複数・AND）を選んだ／外した**その場で新着順に再取得**（検索ボタン無し＝ライブ）。
+ *   未選択なら t:ummma の全投稿を新着順で表示。
+ * - URL は `?tags=` の deep-link（ブックマーク／戻る・進む）。意図的操作は pushState、復元は
+ *   replaceState/無書き込み（popstate ループ防止）。`latestRef` で stale 応答を破棄。
+ * - 正方形グリッド＋詳細モーダルは PostGrid（FeedGrid と共有）。relay/window 参照はクライアントのみ。
+ */
+// lang は discover.astro がページの locale を流す（#147）＝SSR の種（既定言語＝go-live で en）。
+export default function DiscoverGrid({ lang = DEFAULT_LOCALE }: { lang?: Locale }) {
+  // lang は SSR/初期描画の種（既定 en）。マウント後にクライアント解決値（ja を選んでいれば ja）へ loc を寄せる。
+  // **表示文字列は必ず loc で組む**（lang は SSR の種でしかなく選択言語に追従しない・#399）。
+  const [loc, setLoc] = useState<Locale>(lang);
+  useEffect(() => {
+    setLoc(resolveClientLocale());
+  }, []);
+  const t = useT(loc);
+  const [tags, setTags] = useState<string[]>([]);
+  const [status, setStatus] = useState<Status>("idle");
+  const [posts, setPosts] = useState<FeedPost[]>([]);
+
+  // 直近の取得トークン。連続操作で古い応答が新しい結果を上書きしないよう、await 後に最新でなければ捨てる。
+  const latestRef = useRef(0);
+
+  // 直近に適用したタグ（#427）。popstate ハンドラは1回登録なので state の tags はクロージャで stale になる。
+  // ref で最新の適用タグを保持し、popstate が「絞り込み変更」か「`?p=` モーダルの開閉だけ」かを判別する。
+  const appliedTagsRef = useRef<string[]>([]);
+
+  /**
+   * 絞り込みタグを適用する（URL 反映＋取得）。意図的操作は navigate:"push"（戻るで前の絞り込みへ）、
+   * 復元は "replace"、popstate は "none"（URL を書かない＝ループ防止）。
+   */
+  async function applyTags(next: string[], navigate: "push" | "replace" | "none") {
+    const filter: DiscoverFilter = { ...EMPTY_FILTER, tags: next };
+    if (navigate !== "none") {
+      try {
+        const url = new URL(window.location.href);
+        applyFilterToParams(url.searchParams, filter);
+        if (navigate === "push") window.history.pushState(null, "", url.toString());
+        else window.history.replaceState(null, "", url.toString());
+      } catch {
+        // 履歴反映に失敗しても取得自体は通す（致命的でない）。
+      }
+    }
+    setTags(next);
+    appliedTagsRef.current = next; // popstate ガード（#427）の参照点を最新化する。
+
+    const token = ++latestRef.current;
+    setStatus("loading");
+    try {
+      // PWA 更新チェックが一段落するまで relay 取得を待つ（#551・agasteer 方式）。マウント直後の
+      // 初回取得だけでなく絞り込み変更/popstate/再試行でも通るが、初回以降は解決済みで即時。
+      await waitForSwCheck;
+      const result = await fetchDiscoverFiltered(filter);
+      if (token !== latestRef.current) return; // 新しい操作が走っていたら古い応答は捨てる
+      // 既定（絞り込みなし）の空振りは空グリッドでなく idle 案内に戻す。
+      if (isDefaultFilter(filter) && result.length === 0) {
+        setStatus("idle");
+        setPosts([]);
+        return;
+      }
+      setPosts(result);
+      setStatus("loaded");
+    } catch {
+      if (token !== latestRef.current) return;
+      setStatus(isDefaultFilter(filter) ? "idle" : "error");
+    }
+  }
+
+  // マウント: URL の ?tags= を復元して自動取得（開いた瞬間に写真が並ぶ＝explore 流）。
+  // "replace" で旧 ?q=/?tag= を正規化（URL を1回だけ書き換える）。popstate 復元は下の onPopState が
+  // タグ差分を見て直接 applyTags(..., "none") する（#427）ので、ここはマウント専用にした。
+  useEffect(() => {
+    void applyTags(readTagsFromUrl(), "replace");
+  }, []);
+
+  // 戻る/進む（popstate）で URL から読み直して再取得（URL は書かない＝二重に積まない・ループしない）。
+  // ただし**絞り込みタグが変わっていない popstate は再取得しない**（#427）。投稿モーダルの deep-link
+  // `?p=`（#386）を閉じると `history.back()` が走り popstate が出るが、`?tags=` は不変なので再検索は
+  // 不要。無条件に再取得すると `setStatus("loading")` でグリッドが一旦アンマウントされ、再取得後の
+  // 再マウントでスクロールが先頭へ戻ってしまう。タグが実際に変わった popstate のときだけ取得する。
+  useEffect(() => {
+    const onPopState = () => {
+      const urlTags = readTagsFromUrl();
+      if (sameTagSet(urlTags, appliedTagsRef.current)) return; // `?p=` 開閉だけの popstate＝再検索しない
+      void applyTags(urlTags, "none");
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  // #399: 表示用サマリは loc（クライアント解決の選択言語）で組む。lang（SSR の種＝既定 en）で組むと、
+  // ja 表示でも既定スコープ名が「Everyone's Plants」と英語で漏れる（#147 go-live の DEFAULT→en で顕在化）。
+  const summary = filterSummary({ ...EMPTY_FILTER, tags }, loc);
+
+  return (
+    <LocaleProvider value={loc}>
+      <section className="flex flex-col gap-4">
+        {/* 絞り込みはタグだけ（プリセットチップ＋自由入力）。選んだ瞬間に新着順で反映。 */}
+        <GenreFilter tags={tags} onChange={(next) => void applyTags(next, "push")} />
+
+        {status === "loading" && (
+          <p className="py-12 text-center text-ha-ink/60">{t("discover.loading", { summary })}</p>
+        )}
+
+        {status === "error" && (
+          <div className="py-12 flex flex-col items-center gap-4 text-center">
+            <p className="text-ha-ink/70">{t("feed.error.short")}</p>
+            {/* 再試行は同条件の再取得＝URL を書かない（navigate:"none"・余分な履歴を積まない）。 */}
+            <button
+              type="button"
+              onClick={() => void applyTags(tags, "none")}
+              className="rounded-full bg-ha-green text-ha-white px-6 py-2.5 font-semibold shadow-sm shadow-ha-green/30 hover:brightness-110 hover:shadow-md transition-all"
+            >
+              {t("common.retry")}
+            </button>
+          </div>
+        )}
+
+        {status === "loaded" &&
+          (posts.length === 0 ? (
+            <p className="py-12 text-center text-ha-ink/70">{t("discover.empty", { summary })}</p>
+          ) : (
+            // 投稿のタグをクリックしたら、**今のフィルタを置き換えてそのタグだけで絞り直す**
+            // （AND で積み増すと結果がどんどん減るため）。意図的操作＝pushState。
+            // 複数タグの AND は上の GenreFilter で明示的に組む（そちらは add/remove の意図的操作）。
+            <PostGrid posts={posts} onSelectHashtag={(tag) => void applyTags([tag], "push")} />
+          ))}
+      </section>
+    </LocaleProvider>
+  );
+}

@@ -1,0 +1,738 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// fetchDiscoverFiltered のリレー問い合わせを検証するため SimplePool をモックする（#258）。
+// pool は client.ts の遅延シングルトンなので、querySync を hoisted な vi.fn に差し替える。
+const { querySyncMock, publishMock, getPublicKeyHexMock, getExistingPublicKeyHexMock, signTemplateMock } = vi.hoisted(() => ({
+  querySyncMock: vi.fn(),
+  publishMock: vi.fn(),
+  getPublicKeyHexMock: vi.fn(),
+  getExistingPublicKeyHexMock: vi.fn(),
+  signTemplateMock: vi.fn(),
+}));
+vi.mock("nostr-tools/pool", () => ({
+  SimplePool: vi.fn(() => ({ querySync: querySyncMock, publish: publishMock })),
+}));
+vi.mock("./keys.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./keys.ts")>()),
+  getPublicKeyHex: (...args: unknown[]) => getPublicKeyHexMock(...args),
+  getExistingPublicKeyHex: (...args: unknown[]) => getExistingPublicKeyHexMock(...args),
+  signTemplate: (...args: unknown[]) => signTemplateMock(...args),
+}));
+
+import {
+  deletePostImages,
+  deleteReaction,
+  editPost,
+  fetchDiscoverFiltered,
+  fetchEngagementCountsBatch,
+  fetchMyProfileResilient,
+  fetchPostById,
+  fetchReactionState,
+  publishReaction,
+  signAndPublishNote,
+} from "./client.ts";
+import type { Profile } from "../feed/parse.ts";
+import type { NostrEvent } from "./types.ts";
+
+// #93: nsec 取り込み・編集欄初期化での websites 取りこぼし（単発取得）を bounded retry で塞ぐ。
+// 取得1回（fetchOnce）と待ち（wait）はテスト注入できるので、relay を立てずに決定的に検証する。
+
+const PUBKEY = "40612161ffc0f3072230f0c3d58f54a299eeed47011fc2513351f7facf46e6d2";
+const withSites: Profile = {
+  name: "みどり園",
+  picture: null,
+  about: null,
+  websites: ["https://midori-en.example.com", "https://x.com/midori_test"],
+};
+const noSites: Profile = { name: "みどり園", picture: null, about: null, websites: [] };
+const noWait = () => Promise.resolve();
+
+const reactionEvent = (content = "+"): NostrEvent => ({
+  id: "c".repeat(64),
+  pubkey: PUBKEY,
+  created_at: 1700000000,
+  kind: 7,
+  tags: [["e", "a".repeat(64)]],
+  content,
+  sig: "",
+});
+
+describe("publishReaction", () => {
+  const targetId = "a".repeat(64);
+  const targetPubkey = "b".repeat(64);
+  const signed = reactionEvent("+");
+
+  beforeEach(() => {
+    querySyncMock.mockReset();
+    publishMock.mockReset();
+    getPublicKeyHexMock.mockReset().mockResolvedValue(PUBKEY);
+    signTemplateMock.mockReset().mockResolvedValue(signed);
+    publishMock.mockReturnValue([Promise.resolve()]);
+  });
+
+  it("未反応なら署名・publish・保存確認後に published を返す", async () => {
+    querySyncMock.mockResolvedValueOnce([]).mockResolvedValueOnce([signed]);
+
+    await expect(publishReaction(targetId, targetPubkey)).resolves.toEqual({ status: "published" });
+    expect(querySyncMock.mock.calls[0]![1]).toMatchObject({
+      kinds: [7],
+      authors: [PUBKEY],
+      "#e": [targetId],
+    });
+    expect(signTemplateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 7,
+        content: "+",
+        tags: [["e", targetId], ["p", targetPubkey]],
+      }),
+    );
+    expect(publishMock).toHaveBeenCalledWith(expect.any(Array), signed);
+    expect(querySyncMock.mock.calls[1]![1]).toEqual({ ids: [signed.id] });
+  });
+
+  it.each(["+", "🌱"])("既存の有効な反応 %s があれば再送しない", async (content) => {
+    querySyncMock.mockResolvedValueOnce([reactionEvent(content)]);
+
+    await expect(publishReaction(targetId, targetPubkey)).resolves.toEqual({ status: "already-reacted" });
+    expect(signTemplateMock).not.toHaveBeenCalled();
+    expect(publishMock).not.toHaveBeenCalled();
+  });
+
+  it("既存が dislike のみなら新しい like を送る", async () => {
+    querySyncMock.mockResolvedValueOnce([reactionEvent("-")]).mockResolvedValueOnce([signed]);
+
+    await expect(publishReaction(targetId, targetPubkey)).resolves.toEqual({ status: "published" });
+    expect(signTemplateMock).toHaveBeenCalledTimes(1);
+    expect(publishMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("自分の既存反応 query が失敗したら送信せず reject する", async () => {
+    querySyncMock.mockRejectedValueOnce(new Error("query failed"));
+    await expect(publishReaction(targetId, targetPubkey)).rejects.toThrow("query failed");
+    expect(signTemplateMock).not.toHaveBeenCalled();
+  });
+
+  it("公開鍵取得が失敗したら query も送信もしない", async () => {
+    getPublicKeyHexMock.mockRejectedValueOnce(new Error("key failed"));
+    await expect(publishReaction(targetId, targetPubkey)).rejects.toThrow("key failed");
+    expect(querySyncMock).not.toHaveBeenCalled();
+    expect(signTemplateMock).not.toHaveBeenCalled();
+  });
+
+  it("署名が失敗したら publish しない", async () => {
+    querySyncMock.mockResolvedValueOnce([]);
+    signTemplateMock.mockRejectedValueOnce(new Error("sign failed"));
+    await expect(publishReaction(targetId, targetPubkey)).rejects.toThrow("sign failed");
+    expect(publishMock).not.toHaveBeenCalled();
+  });
+
+  it("publish が全リレーで失敗したら reject する", async () => {
+    querySyncMock.mockResolvedValueOnce([]);
+    publishMock.mockReturnValue([Promise.reject(new Error("publish failed"))]);
+    await expect(publishReaction(targetId, targetPubkey)).rejects.toBeInstanceOf(AggregateError);
+    expect(querySyncMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("accept 後も読み取りリレーで保存未確認なら reject する", async () => {
+    querySyncMock.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    await expect(publishReaction(targetId, targetPubkey)).rejects.toThrow("確認できませんでした");
+  });
+});
+
+describe("fetchReactionState (#537 トグルいいねの状態取得)", () => {
+  const eventId = "post-1";
+
+  // querySync が返す生の kind:7 イベントを組み立てる（id/pubkey/content/created_at を指定）。
+  function makeReaction(overrides: {
+    id: string;
+    pubkey: string;
+    content?: string;
+    created_at?: number;
+  }): NostrEvent {
+    return {
+      id: overrides.id,
+      pubkey: overrides.pubkey,
+      created_at: overrides.created_at ?? 1700000000,
+      kind: 7,
+      tags: [["e", eventId]],
+      content: overrides.content ?? "+",
+      sig: "",
+    } as NostrEvent;
+  }
+
+  beforeEach(() => {
+    querySyncMock.mockReset();
+    getPublicKeyHexMock.mockReset().mockResolvedValue(PUBKEY);
+  });
+
+  it("複数pubkeyの反応が混在(一部dislike)しても count は畳まれ、myReactionId は自分の最新いいねidになる", async () => {
+    querySyncMock.mockResolvedValueOnce([
+      makeReaction({ id: "other-a-like", pubkey: "other-a", content: "+" }),
+      makeReaction({ id: "other-b-dislike", pubkey: "other-b", content: "-" }),
+      makeReaction({ id: "mine-like", pubkey: PUBKEY, content: "+" }),
+    ]);
+
+    await expect(fetchReactionState(eventId)).resolves.toEqual({ count: 2, myReactionId: "mine-like" });
+  });
+
+  it("自分の反応が dislike のみなら myReactionId は undefined で、count にも自分は含まれない", async () => {
+    querySyncMock.mockResolvedValueOnce([
+      makeReaction({ id: "other-a-like", pubkey: "other-a", content: "+" }),
+      makeReaction({ id: "mine-dislike", pubkey: PUBKEY, content: "-" }),
+    ]);
+
+    await expect(fetchReactionState(eventId)).resolves.toEqual({ count: 1, myReactionId: undefined });
+  });
+
+  it("自分は無反応で他人のみなら myReactionId は undefined で、count は他人分だけ", async () => {
+    querySyncMock.mockResolvedValueOnce([
+      makeReaction({ id: "other-a-like", pubkey: "other-a", content: "+" }),
+      makeReaction({ id: "other-b-like", pubkey: "other-b", content: "+" }),
+    ]);
+
+    await expect(fetchReactionState(eventId)).resolves.toEqual({ count: 2, myReactionId: undefined });
+  });
+
+  it("自分が like→dislike→like と複数回反応していれば、最新(created_at最大)の like id が myReactionId になる", async () => {
+    // querySync の返却順は created_at 降順（relay の一般的な並び）で与える。
+    querySyncMock.mockResolvedValueOnce([
+      makeReaction({ id: "mine-3-like", pubkey: PUBKEY, content: "+", created_at: 300 }),
+      makeReaction({ id: "mine-2-dislike", pubkey: PUBKEY, content: "-", created_at: 200 }),
+      makeReaction({ id: "mine-1-like", pubkey: PUBKEY, content: "+", created_at: 100 }),
+    ]);
+
+    await expect(fetchReactionState(eventId)).resolves.toEqual({ count: 1, myReactionId: "mine-3-like" });
+  });
+
+  it("excludeReactionId が生の応答に含まれていれば count・myReactionId 双方から除外される(#537 削除直後のstale応答対策)", async () => {
+    querySyncMock.mockResolvedValueOnce([
+      makeReaction({ id: "other-a-like", pubkey: "other-a", content: "+" }),
+      makeReaction({ id: "mine-like", pubkey: PUBKEY, content: "+" }),
+    ]);
+
+    const state = await fetchReactionState(eventId, { excludeReactionId: "mine-like" });
+    // 除外id分が count からも myReactionId からも消え、他人分だけが残る。
+    expect(state).toEqual({ count: 1, myReactionId: undefined });
+  });
+
+  it("excludeReactionId が応答に存在しなければ通常時と同じ結果になる", async () => {
+    querySyncMock.mockResolvedValueOnce([
+      makeReaction({ id: "other-a-like", pubkey: "other-a", content: "+" }),
+      makeReaction({ id: "mine-like", pubkey: PUBKEY, content: "+" }),
+    ]);
+
+    const state = await fetchReactionState(eventId, { excludeReactionId: "not-present" });
+    expect(state).toEqual({ count: 2, myReactionId: "mine-like" });
+  });
+
+  it("opts.limit が querySync の filter へ転送される", async () => {
+    querySyncMock.mockResolvedValueOnce([]);
+
+    await fetchReactionState(eventId, { limit: 42 });
+    expect(querySyncMock).toHaveBeenCalledWith(
+      expect.any(Array),
+      expect.objectContaining({ kinds: [7], "#e": [eventId], limit: 42 }),
+      expect.any(Object),
+    );
+  });
+
+  it("querySync が失敗したら {count:0, myReactionId:undefined} にフォールバックする", async () => {
+    querySyncMock.mockRejectedValueOnce(new Error("relay offline"));
+
+    await expect(fetchReactionState(eventId)).resolves.toEqual({ count: 0, myReactionId: undefined });
+  });
+
+  it("getPublicKeyHex が失敗したら querySync は呼ばれず {count:0, myReactionId:undefined} を返す", async () => {
+    getPublicKeyHexMock.mockRejectedValueOnce(new Error("key failed"));
+
+    await expect(fetchReactionState(eventId)).resolves.toEqual({ count: 0, myReactionId: undefined });
+    expect(querySyncMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("deleteReaction (#537 NIP-09 kind:5 でいいねを取り消す)", () => {
+  const reactionId = "reaction-to-delete";
+  const signedDeletion: NostrEvent = {
+    id: "deletion-1",
+    pubkey: PUBKEY,
+    created_at: 1700000100,
+    kind: 5,
+    tags: [["e", reactionId]],
+    content: "",
+    sig: "",
+  };
+
+  beforeEach(() => {
+    querySyncMock.mockReset();
+    publishMock.mockReset();
+    signTemplateMock.mockReset().mockResolvedValue(signedDeletion);
+    publishMock.mockReturnValue([Promise.resolve()]);
+  });
+
+  it("正常系: buildDeletionEvent→signTemplate→publishEvent→confirmEventStored(true) の順で成功する(void解決)", async () => {
+    querySyncMock.mockResolvedValueOnce([signedDeletion]); // confirmEventStored の実在確認
+
+    await expect(deleteReaction(reactionId)).resolves.toBeUndefined();
+
+    expect(signTemplateMock).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 5, tags: [["e", reactionId]] }),
+    );
+    expect(publishMock).toHaveBeenCalledWith(expect.any(Array), signedDeletion);
+    expect(querySyncMock).toHaveBeenCalledWith(expect.any(Array), { ids: [signedDeletion.id] }, expect.any(Object));
+  });
+
+  it("confirmEventStoredがfalse(読み取りリレーに未着地)なら「確認できませんでした」を含むエラーで throw する", async () => {
+    querySyncMock.mockResolvedValueOnce([]); // 実在確認できない
+
+    await expect(deleteReaction(reactionId)).rejects.toThrow("確認できませんでした");
+  });
+
+  it("publishEventが全リレーで失敗(reject)したら throw し、confirmEventStoredは呼ばれない", async () => {
+    publishMock.mockReturnValue([Promise.reject(new Error("publish failed"))]);
+
+    await expect(deleteReaction(reactionId)).rejects.toBeInstanceOf(AggregateError);
+    expect(querySyncMock).not.toHaveBeenCalled();
+  });
+
+  it("signTemplateが失敗したら throw し、publishEventは呼ばれない", async () => {
+    signTemplateMock.mockRejectedValueOnce(new Error("sign failed"));
+
+    await expect(deleteReaction(reactionId)).rejects.toThrow("sign failed");
+    expect(publishMock).not.toHaveBeenCalled();
+  });
+});
+
+// #1: Composer.test.tsx は client.ts を丸ごとモックしているため、buildNoteTemplate
+// への配線自体（events.ts はここではモックしていない実物）はここで検証する。
+describe("signAndPublishNote (#1 実配線: postType/meta/label が buildNoteTemplate にそのまま渡る)", () => {
+  const signed: NostrEvent = {
+    id: "note-1",
+    pubkey: PUBKEY,
+    created_at: 1700000000,
+    kind: 1,
+    tags: [],
+    content: "",
+    sig: "",
+  };
+
+  beforeEach(() => {
+    publishMock.mockReset().mockReturnValue([Promise.resolve()]);
+    signTemplateMock.mockReset().mockResolvedValue(signed);
+  });
+
+  it("caption・画像URL・postType・meta（全項目）・label が実物の buildNoteTemplate 経由で署名テンプレートに載る", async () => {
+    await signAndPublishNote({
+      caption: "うまい",
+      postType: "eat_out",
+      meta: { prefecture: "石川県", genre: "ラーメン", shop: "〇〇食堂", product: "期間限定", price: "398円" },
+      label: "pr",
+      imageUrls: ["https://image.nostr.build/a.jpg"],
+    });
+
+    expect(signTemplateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 1,
+        content: "うまい\nhttps://image.nostr.build/a.jpg",
+        tags: expect.arrayContaining([
+          ["post_type", "eat_out"],
+          ["prefecture", "石川県"],
+          ["genre", "ラーメン"],
+          ["shop", "〇〇食堂"],
+          ["product", "期間限定"],
+          ["price", "398円"],
+          ["label", "pr"],
+        ]),
+      }),
+    );
+    expect(publishMock).toHaveBeenCalledWith(expect.any(Array), signed);
+  });
+});
+
+// #1: editPost の postType未設定→"made"フォールバックは EditPost.tsx（UI層）の責務で、
+// client.ts の editPost 自体は受け取った値をそのまま signAndPublishNote へ渡すだけ。
+// 既存の EditPost.test.tsx は client.ts をモックしているため未設定フォールバックの1パターンしか
+// 検証できておらず、ここでは「postType/meta/label が設定済み」のケースで実配線を確認する。
+describe("editPost (#1 実配線: 設定済み postType/meta/label を保持したまま新規publish→旧削除)", () => {
+  const newSigned: NostrEvent = {
+    id: "new-note",
+    pubkey: PUBKEY,
+    created_at: 1700000100,
+    kind: 1,
+    tags: [],
+    content: "",
+    sig: "",
+  };
+  const deletionSigned: NostrEvent = {
+    id: "deletion-1",
+    pubkey: PUBKEY,
+    created_at: 1700000101,
+    kind: 5,
+    tags: [["e", "old-event"]],
+    content: "",
+    sig: "",
+  };
+
+  beforeEach(() => {
+    publishMock.mockReset().mockReturnValue([Promise.resolve()]);
+    signTemplateMock.mockReset().mockResolvedValueOnce(newSigned).mockResolvedValueOnce(deletionSigned);
+  });
+
+  it("postType/meta/label を保持したまま新規 publish → 旧イベント削除の順で呼ばれる", async () => {
+    const result = await editPost({
+      oldEventId: "old-event",
+      caption: "修正後",
+      postType: "bought",
+      meta: { prefecture: "東京都", genre: "コンビニ" },
+      label: "provided",
+      imageUrls: ["https://image.nostr.build/b.jpg"],
+    });
+
+    expect(result).toBe(newSigned);
+    // 1回目: 新規投稿の署名テンプレートが編集前の postType/meta/label を保持している。
+    expect(signTemplateMock).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        kind: 1,
+        tags: expect.arrayContaining([
+          ["post_type", "bought"],
+          ["prefecture", "東京都"],
+          ["genre", "コンビニ"],
+          ["label", "provided"],
+        ]),
+      }),
+    );
+    // 2回目: 旧イベント削除（kind:5）。
+    expect(signTemplateMock).toHaveBeenNthCalledWith(2, expect.objectContaining({ kind: 5, tags: [["e", "old-event"]] }));
+    // publish の呼び出し順序も新規 publish → 旧削除（先に消さない）。
+    expect(publishMock).toHaveBeenNthCalledWith(1, expect.any(Array), newSigned);
+    expect(publishMock).toHaveBeenNthCalledWith(2, expect.any(Array), deletionSigned);
+  });
+});
+
+describe("fetchMyProfileResilient (#93 bounded retry)", () => {
+  it("初回で websites を掴めば 1 回で確定し、待たない", async () => {
+    const fetchOnce = vi.fn<(p: string) => Promise<Profile | null>>().mockResolvedValue(withSites);
+    const wait = vi.fn(noWait);
+    const got = await fetchMyProfileResilient(PUBKEY, 3, 0, fetchOnce, wait);
+    expect(got).toEqual(withSites);
+    expect(fetchOnce).toHaveBeenCalledTimes(1);
+    expect(wait).not.toHaveBeenCalled();
+  });
+
+  it("初回が websites 空（lagging relay）でも retry で websites 版を採用する", async () => {
+    const fetchOnce = vi
+      .fn<(p: string) => Promise<Profile | null>>()
+      .mockResolvedValueOnce(noSites)
+      .mockResolvedValueOnce(withSites);
+    const got = await fetchMyProfileResilient(PUBKEY, 3, 0, fetchOnce, vi.fn(noWait));
+    expect(got).toEqual(withSites);
+    expect(fetchOnce).toHaveBeenCalledTimes(2);
+  });
+
+  it("初回 null（総取りこぼし）でも retry で取れれば返す", async () => {
+    const fetchOnce = vi
+      .fn<(p: string) => Promise<Profile | null>>()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(withSites);
+    const got = await fetchMyProfileResilient(PUBKEY, 3, 0, fetchOnce, vi.fn(noWait));
+    expect(got).toEqual(withSites);
+    expect(fetchOnce).toHaveBeenCalledTimes(2);
+  });
+
+  it("全 attempts 空振りなら null を返す（無理に空 Profile を作らない）", async () => {
+    const fetchOnce = vi.fn<(p: string) => Promise<Profile | null>>().mockResolvedValue(null);
+    const wait = vi.fn(noWait);
+    const got = await fetchMyProfileResilient(PUBKEY, 3, 0, fetchOnce, wait);
+    expect(got).toBeNull();
+    expect(fetchOnce).toHaveBeenCalledTimes(3);
+    expect(wait).toHaveBeenCalledTimes(2);
+  });
+
+  it("どの版も websites を持たない（本当に無い人）は attempts 回引いて richest を返す", async () => {
+    const fetchOnce = vi.fn<(p: string) => Promise<Profile | null>>().mockResolvedValue(noSites);
+    const got = await fetchMyProfileResilient(PUBKEY, 3, 0, fetchOnce, vi.fn(noWait));
+    expect(got).toEqual(noSites);
+    expect(fetchOnce).toHaveBeenCalledTimes(3);
+  });
+
+  it("websites を1件でも掴めたら早期確定し、より豊富な版を待たない", async () => {
+    const one: Profile = { name: "x", picture: null, about: null, websites: ["https://a.example.com"] };
+    const fetchOnce = vi
+      .fn<(p: string) => Promise<Profile | null>>()
+      .mockResolvedValueOnce(one) // websites 1 件 → 即確定するので…
+      .mockResolvedValueOnce(withSites);
+    const got = await fetchMyProfileResilient(PUBKEY, 3, 0, fetchOnce, vi.fn(noWait));
+    // websites を 1 件でも掴めたら早期確定する仕様（取りこぼしの主因を解消したら止める）。
+    expect(got).toEqual(one);
+    expect(fetchOnce).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("deletePostImages", () => {
+  it("画像 URL が無ければ成功扱い", async () => {
+    const deleteFn = vi.fn<(url: string) => Promise<boolean>>();
+    await expect(deletePostImages([], deleteFn)).resolves.toBe(true);
+    expect(deleteFn).not.toHaveBeenCalled();
+  });
+
+  it("複数画像をすべて削除できれば true", async () => {
+    const deleteFn = vi.fn<(url: string) => Promise<boolean>>().mockResolvedValue(true);
+    await expect(deletePostImages(["https://image.nostr.build/a.jpg", "https://image.nostr.build/b.jpg"], deleteFn)).resolves.toBe(true);
+    expect(deleteFn).toHaveBeenCalledTimes(2);
+  });
+
+  it("部分失敗があれば false", async () => {
+    const deleteFn = vi
+      .fn<(url: string) => Promise<boolean>>()
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false);
+    await expect(deletePostImages(["https://image.nostr.build/a.jpg", "https://other.example/b.jpg"], deleteFn)).resolves.toBe(false);
+  });
+
+  it("削除中の例外は false に畳む", async () => {
+    const deleteFn = vi
+      .fn<(url: string) => Promise<boolean>>()
+      .mockResolvedValueOnce(true)
+      .mockRejectedValueOnce(new Error("network"));
+    await expect(deletePostImages(["https://image.nostr.build/a.jpg", "https://image.nostr.build/b.jpg"], deleteFn)).resolves.toBe(false);
+  });
+});
+
+describe("fetchDiscoverFiltered", () => {
+  it("母集団は t:ummma の単一クエリで、品種/ジャンルを #t クエリにしない", async () => {
+    querySyncMock.mockReset();
+    querySyncMock.mockResolvedValue([]);
+
+    await fetchDiscoverFiltered({ tags: ["ラーメン"] });
+
+    const tFilters = querySyncMock.mock.calls.map((c) => c[1]?.["#t"]).filter(Boolean) as string[][];
+    expect(tFilters).toContainEqual(["ummma"]);
+    // タグは本文ハッシュタグなので #t クエリにしない（死んだクエリを投げない）。
+    expect(tFilters.some((t) => t.includes("ラーメン"))).toBe(false);
+  });
+
+  it("本文 #ラーメン だけを持つ t:ummma 投稿（t:ラーメン 不在）が絞り込みに残る", async () => {
+    querySyncMock.mockReset();
+    const ramenEvent = {
+      id: "a".repeat(64),
+      pubkey: "b".repeat(64),
+      created_at: 1700000000,
+      kind: 1,
+      tags: [["t", "ummma"], ["client", "ummma"]],
+      content: "うまい #ラーメン\nhttps://image.nostr.build/x.jpg",
+      sig: "",
+    };
+    querySyncMock.mockResolvedValue([ramenEvent]);
+
+    const got = await fetchDiscoverFiltered({ tags: ["ラーメン"] });
+    expect(got).toHaveLength(1);
+    expect(got[0]!.hashtags).toContain("ラーメン");
+  });
+});
+
+describe("fetchPostById (#386 deep-link `?p=` 着地)", () => {
+  const POST_ID = "a".repeat(64);
+
+  it("画像を持たない投稿（imageUrl === null）は null を返す（写真 SNS の規律）", async () => {
+    querySyncMock.mockReset();
+    // 画像 URL を含まない content ＝parsePost で imageUrl が null になる。
+    querySyncMock.mockResolvedValue([
+      {
+        id: POST_ID,
+        pubkey: "b".repeat(64),
+        created_at: 1700000000,
+        kind: 1,
+        tags: [],
+        content: "画像のないただのテキスト投稿",
+        sig: "",
+      },
+    ]);
+
+    await expect(fetchPostById(POST_ID)).resolves.toBeNull();
+  });
+
+  it("該当 id が無ければ null（モーダルを開かず通常フィードへ）", async () => {
+    querySyncMock.mockReset();
+    querySyncMock.mockResolvedValue([]);
+
+    await expect(fetchPostById(POST_ID)).resolves.toBeNull();
+  });
+
+  it("querySync が throw しても null に畳む（graceful＝クラッシュしない）", async () => {
+    querySyncMock.mockReset();
+    querySyncMock.mockRejectedValue(new Error("relay offline"));
+
+    await expect(fetchPostById(POST_ID)).resolves.toBeNull();
+  });
+});
+
+describe("fetchEngagementCountsBatch (#462 統合クエリの kind 分離)", () => {
+  const ID_A = "a".repeat(64);
+  const ID_B = "b".repeat(64);
+
+  // kind:7 リアクション（いいね）を作る。countLikes は pubkey で 1 票に畳むので、
+  // 別々に数えたい like は pubkey を別にする。content は "-"（dislike）以外なら like。
+  const like = (target: string, pubkey: string, content = "+"): NostrEvent =>
+    ({
+      id: `like-${target}-${pubkey}`,
+      pubkey,
+      created_at: 1700000000,
+      kind: 7,
+      tags: [["e", target]],
+      content,
+      sig: "",
+    }) as NostrEvent;
+
+  // kind:1 コメント（リプライ）を作る。toComments は id で重複除去するので、
+  // 別々に数えたいコメントは id を別にする。e タグの marker は "mention" 以外
+  // （= 本物のリプライ）。ここでは marker 無し（buildReplyTemplate 同等の root 相当扱い）。
+  const reply = (target: string, idSuffix: string): NostrEvent =>
+    ({
+      id: `reply-${target}-${idSuffix}`,
+      pubkey: `pk-${idSuffix}`,
+      created_at: 1700000000,
+      kind: 1,
+      tags: [["e", target]],
+      content: `コメント ${idSuffix}`,
+      sig: "",
+    }) as NostrEvent;
+
+  it("kind:7 と kind:1 が混在した1配列を like/comment に正しく振り分ける（kind が交差しない）", async () => {
+    querySyncMock.mockReset();
+    // 統合クエリ {kinds:[7,1]} が返す混在配列。kind:7 と kind:1 を交互に並べ、
+    // 振り分けが配列順や kind 隣接に依存しないことを示す。
+    //   ID_A: いいね 2（別 pubkey）＋ コメント 3（別 id）
+    //   ID_B: いいね 1 ＋ コメント 0
+    querySyncMock.mockResolvedValueOnce([
+      like(ID_A, "pk-a1"), // ID_A like #1
+      reply(ID_A, "a-c1"), // ID_A comment #1
+      like(ID_B, "pk-b1"), // ID_B like #1
+      reply(ID_A, "a-c2"), // ID_A comment #2
+      like(ID_A, "pk-a2"), // ID_A like #2
+      reply(ID_A, "a-c3"), // ID_A comment #3
+    ]);
+
+    const { reactions, comments } = await fetchEngagementCountsBatch([ID_A, ID_B]);
+
+    // いいね（kind:7）だけが reactions に乗る。コメント（kind:1）は like に数えない。
+    expect(reactions.get(ID_A)).toBe(2);
+    expect(reactions.get(ID_B)).toBe(1);
+    // コメント（kind:1）だけが comments に乗る。いいね（kind:7）は comment に数えない。
+    expect(comments.get(ID_A)).toBe(3);
+    expect(comments.get(ID_B)).toBe(0);
+  });
+
+  it("kind:1 のリプライは like に数えず、kind:7 のリアクションは comment に数えない（混入の排除）", async () => {
+    querySyncMock.mockReset();
+    // ID_A 宛に like 0・comment 1、ID_B 宛に like 1・comment 0。
+    // もし kind 分離が壊れて全イベントを両集計へ流すと、reactions/comments に
+    // 異種が混入して数が膨らむ。それが起きないことを 0 で射抜く。
+    querySyncMock.mockResolvedValueOnce([
+      reply(ID_A, "only-comment"), // ID_A は comment だけ
+      like(ID_B, "pk-b1"), // ID_B は like だけ
+    ]);
+
+    const { reactions, comments } = await fetchEngagementCountsBatch([ID_A, ID_B]);
+
+    // ID_A は like 0（コメントが like に漏れていない）。
+    expect(reactions.get(ID_A)).toBe(0);
+    // ID_B は comment 0（いいねが comment に漏れていない）。
+    expect(comments.get(ID_B)).toBe(0);
+    // 各々の本来の数。
+    expect(comments.get(ID_A)).toBe(1);
+    expect(reactions.get(ID_B)).toBe(1);
+  });
+
+  it("dislike（content '-'）は like に数えない（countLikes を素通りで通す）", async () => {
+    querySyncMock.mockReset();
+    querySyncMock.mockResolvedValueOnce([
+      like(ID_A, "pk-a1", "+"), // like
+      like(ID_A, "pk-a2", "-"), // dislike ＝ 除外
+      like(ID_A, "pk-a3", "🤍"), // 絵文字 ＝ like
+    ]);
+
+    const { reactions } = await fetchEngagementCountsBatch([ID_A]);
+    expect(reactions.get(ID_A)).toBe(2);
+  });
+
+  it("自分の最新リアクションが like の投稿だけ myReactionIds に入れる", async () => {
+    querySyncMock.mockReset();
+    getExistingPublicKeyHexMock.mockReset().mockReturnValue(PUBKEY);
+    querySyncMock.mockResolvedValueOnce([
+      { ...like(ID_A, PUBKEY, "+"), id: "mine-old", created_at: 1700000000 },
+      { ...like(ID_A, PUBKEY, "+"), id: "mine-new", created_at: 1700000001 },
+      { ...like(ID_B, PUBKEY, "-"), id: "mine-dislike", created_at: 1700000002 },
+      like(ID_A, "other"),
+    ]);
+
+    const { reactions, myReactionIds } = await fetchEngagementCountsBatch([ID_A, ID_B]);
+
+    expect(reactions.get(ID_A)).toBe(2);
+    expect(myReactionIds.get(ID_A)).toBe("mine-new");
+    expect(myReactionIds.has(ID_B)).toBe(false);
+  });
+
+  it("既存鍵が無いカード用バッチでは公開鍵を生成/要求せず myReactionIds を空にする", async () => {
+    querySyncMock.mockReset();
+    getPublicKeyHexMock.mockReset();
+    getExistingPublicKeyHexMock.mockReset().mockReturnValue(undefined);
+    querySyncMock.mockResolvedValueOnce([like(ID_A, PUBKEY, "+")]);
+
+    const { myReactionIds } = await fetchEngagementCountsBatch([ID_A]);
+
+    expect(myReactionIds.size).toBe(0);
+    expect(getPublicKeyHexMock).not.toHaveBeenCalled();
+  });
+
+  it("空入力は querySync を呼ばず空 Map ペアを返す", async () => {
+    querySyncMock.mockReset();
+
+    const { reactions, comments, myReactionIds } = await fetchEngagementCountsBatch([]);
+
+    expect(querySyncMock).not.toHaveBeenCalled();
+    expect(reactions.size).toBe(0);
+    expect(comments.size).toBe(0);
+    expect(myReactionIds.size).toBe(0);
+  });
+
+  it("非空入力では filter が kinds:[7,1]・#e:eventIds・limit=n*120（上限5000）になる", async () => {
+    querySyncMock.mockReset();
+    querySyncMock.mockResolvedValueOnce([]);
+
+    const ids = [ID_A, ID_B];
+    await fetchEngagementCountsBatch(ids);
+
+    expect(querySyncMock).toHaveBeenCalledTimes(1);
+    const filter = querySyncMock.mock.calls[0]![1] as {
+      kinds?: number[];
+      "#e"?: string[];
+      limit?: number;
+    };
+    expect(filter.kinds).toEqual([7, 1]);
+    expect(filter["#e"]).toEqual(ids);
+    // engagementBatchLimit(n) = min(n * 60 * 2, 5000) = n*120（小規模では天井に当たらない）。
+    expect(filter.limit).toBe(ids.length * 120);
+  });
+
+  it("limit は BATCH_COUNT_MAX(5000) で頭打ちになる", async () => {
+    querySyncMock.mockReset();
+    querySyncMock.mockResolvedValueOnce([]);
+
+    // n*120 > 5000 になる件数（42*120 = 5040）で天井を踏む。
+    const manyIds = Array.from({ length: 42 }, (_, i) => i.toString(16).padStart(64, "0"));
+    await fetchEngagementCountsBatch(manyIds);
+
+    const filter = querySyncMock.mock.calls[0]![1] as { limit?: number };
+    expect(filter.limit).toBe(5000);
+  });
+
+  it("querySync が reject しても throw せず空 Map ペアを返す（graceful）", async () => {
+    querySyncMock.mockReset();
+    querySyncMock.mockRejectedValueOnce(new Error("relay offline"));
+
+    const { reactions, comments, myReactionIds } = await fetchEngagementCountsBatch([ID_A, ID_B]);
+    expect(reactions.size).toBe(0);
+    expect(comments.size).toBe(0);
+    expect(myReactionIds.size).toBe(0);
+  });
+});

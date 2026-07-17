@@ -1,0 +1,78 @@
+---
+// 道具棚 — Amazon アフィリエイトの商品グリッド（静的 Astro）。React 島にはしない（SiteFooter/About と同じ静的 Astro）。
+//
+// 商品データは src/data/affiliateProducts.ts に分離。差し替えはそちらだけ。
+// hanoba の園芸品データは撤去済み（Issue #1）。AFFILIATE_ENABLED=false の間はこのセクション自体を描画しない。
+//
+// 配置: About ページの最終 CTA の手前に 1 スロットだけ。
+//
+// 開示（景表法 / ステマ規制 2023・必須）: アフィリエイトである旨を商品の近くに
+// 明示する。rel に sponsored nofollow を付け、文言でも「Amazon アソシエイトです」と示す。
+import { AFFILIATE_ENABLED, AFFILIATE_PRODUCTS } from "../data/affiliateProducts";
+import Icon from "./ui/Icon.tsx";
+
+// 無効化フラグ・空配列なら一切描画しない。
+const show = AFFILIATE_ENABLED && AFFILIATE_PRODUCTS.length > 0;
+---
+
+{
+  show && (
+    <section class="glass ha-rise rounded-2xl p-6 flex flex-col gap-4" style="--i:5">
+      <header class="flex flex-col gap-1">
+        <h2 class="font-display text-xl font-bold text-ha-green-deep">道具棚</h2>
+        <p class="text-sm text-ha-ink/70 leading-relaxed [word-break:auto-phrase]">
+          UMMMA! の片隅の道具棚。管理人の使っている道具を置いています。
+        </p>
+      </header>
+
+      {/* 3列グリッドは max-w で中サイズ頭打ち＋中央寄せ＝広い親で商品画像が巨大化しない（#242）。 */}
+      <ul class="mx-auto grid w-full max-w-sm grid-cols-3 gap-3 sm:gap-4">
+        {AFFILIATE_PRODUCTS.map((p) => (
+          <li>
+            <a
+              href={p.url}
+              target="_blank"
+              rel="noopener noreferrer sponsored nofollow"
+              title={p.title}
+              class="group block focus-visible:outline-none"
+            >
+              <div class="relative aspect-square w-full overflow-hidden rounded-full bg-ha-green-soft ring-1 ring-ha-white/10 shadow-sm shadow-black/30 transition-all duration-200 ease-out group-hover:scale-105 group-hover:ring-ha-green/40 group-focus-visible:ring-2 group-focus-visible:ring-ha-green">
+                <img
+                  src={p.imageUrl}
+                  alt={p.title}
+                  loading="lazy"
+                  decoding="async"
+                  width="160"
+                  height="160"
+                  class="absolute inset-0 h-full w-full object-cover"
+                />
+              </div>
+              <div class="mt-2 text-center">
+                <div class="text-xs font-medium text-ha-ink/90 leading-snug [word-break:auto-phrase]">
+                  {p.caption}
+                </div>
+                <div class="mt-0.5 text-[0.7rem] text-ha-ink/55 leading-snug [word-break:auto-phrase]">
+                  {p.title}
+                </div>
+              </div>
+            </a>
+          </li>
+        ))}
+      </ul>
+
+      <p class="text-xs text-ha-ink/60 leading-relaxed [word-break:auto-phrase]">
+        Amazon アソシエイトです。運営への水やりです。
+      </p>
+
+      <a
+        href="https://github.com/sponsors/kako-jun"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="inline-flex w-fit items-center gap-2 rounded-full border border-ha-green/25 px-4 py-2 text-sm font-bold text-ha-green-deep hover:border-ha-green/55 transition-colors"
+      >
+        <Icon name="heart" className="h-4 w-4 text-ha-orange" />
+        GitHub Sponsors で支援する
+      </a>
+    </section>
+  )
+}

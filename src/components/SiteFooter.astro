@@ -1,0 +1,99 @@
+---
+// 共通フッタ。kako-jun の他サイト（llll-ll）のリンク構成を踏襲しつつ、暗色グラスの世界観に合わせる。
+// 全ページに MainLayout 経由で出る。UMMMA! 自身に関係するリンクだけ（kako-jun の個人メディアは載せない）。
+// mypace＝同じ Nostr 空間の投稿が見える先（mypace 公式マーク＝独自の丸み星画像。汎用★記号でない）、
+// GitHub＝この OSS のリポジトリ（Octocat）。GitHub は React の Icon を Astro が静的描画。
+import Icon from "./ui/Icon.tsx";
+import { t, DEFAULT_LOCALE, type Locale } from "../lib/i18n/index.ts";
+import { UMMMA_BUILD_DATE, NOSTALGIC_COUNTER_ENABLED, NOSTALGIC_COUNTER_ID } from "../lib/build-info.ts";
+
+// 表示言語。今は既定（en）固定＝殻はこの言語で焼く。非既定言語は MainLayout 末尾の言語 swap が差し替える。
+const locale: Locale = DEFAULT_LOCALE;
+
+const external = [
+  { label: "mypace", href: "https://mypace.llll-ll.com", img: "/mypace-icon.webp", icon: null },
+  { label: "GitHub", href: "https://github.com/kako-jun/ummma", img: null, icon: "github" as const },
+];
+---
+
+<footer class="mt-12">
+  <div class="mx-auto max-w-3xl px-5 py-7 flex flex-col gap-5 text-sm">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <nav
+        aria-label={t(locale, "footer.nav.aria")}
+        data-i18n-aria="footer.nav.aria"
+        class="flex flex-wrap items-center gap-x-5 gap-y-2"
+      >
+        <a href="/about" class="inline-flex items-center gap-[5px] leading-none text-ha-ink/80 hover:text-ha-green transition-colors">
+          <Icon name="info" className="w-4 h-4 shrink-0" />
+          <span data-i18n="nav.about">{t(locale, "nav.about")}</span>
+        </a>
+        <a href="/vote" class="text-ha-ink/80 hover:text-ha-green transition-colors" data-i18n="nav.vote">{t(locale, "nav.vote")}</a>
+        {/* 対になる一覧は隣接させる（みんな→あなた）。 */}
+        <a href="/discover" class="text-ha-ink/80 hover:text-ha-green transition-colors" data-i18n="nav.discover">{t(locale, "nav.discover")}</a>
+        <a href="/me" class="text-ha-ink/80 hover:text-ha-green transition-colors" data-i18n="nav.me">{t(locale, "nav.me")}</a>
+        <a href="/compose" class="inline-flex items-center gap-[5px] leading-none text-ha-ink/80 hover:text-ha-green transition-colors">
+          <Icon name="plus" className="w-4 h-4 shrink-0" /><span data-i18n="nav.compose">{t(locale, "nav.compose")}</span>
+        </a>
+      </nav>
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-ha-ink/55">
+        {
+          external.map((s) => (
+            <a
+              href={s.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-[5px] leading-none hover:text-ha-green transition-colors"
+            >
+              {s.img ? (
+                <img src={s.img} alt="" width="16" height="16" class="w-4 h-4 shrink-0 opacity-70" />
+              ) : (
+                s.icon && <Icon name={s.icon} className="w-4 h-4 shrink-0" />
+              )}
+              {s.label}
+            </a>
+          ))
+        }
+      </div>
+    </div>
+
+    <p class="text-xs leading-relaxed text-ha-ink/45 [word-break:auto-phrase]" data-i18n="footer.tagline">
+      {t(locale, "footer.tagline")}
+    </p>
+
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-ha-ink/45 text-xs tabular-nums">
+      {
+        NOSTALGIC_COUNTER_ENABLED && (
+          <span>
+            訪問者{" "}
+            <nostalgic-counter
+              id={NOSTALGIC_COUNTER_ID}
+              type="total"
+              format="text"
+              style="font-family: inherit;"
+            ></nostalgic-counter>
+          </span>
+        )
+      }
+      <span>v{UMMMA_BUILD_DATE}</span>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-ha-ink/55 text-xs">
+      <span class="font-display text-sm font-extrabold tracking-tight text-ha-green-deep">UMMMA!</span>
+      <span>© kako-jun</span>
+      <span class="text-ha-ink/35">—</span>
+      <a
+        href="https://llll-ll.com"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="text-ha-green hover:text-ha-green-deep underline underline-offset-2 transition-colors"
+        >part of llll-ll</a
+      >
+    </div>
+  </div>
+  {
+    NOSTALGIC_COUNTER_ENABLED && (
+      <script is:inline src="https://nostalgic.llll-ll.com/components/visit.js" defer></script>
+    )
+  }
+</footer>

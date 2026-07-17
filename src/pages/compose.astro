@@ -1,0 +1,27 @@
+---
+import Composer from "../components/composer/Composer.tsx";
+import SiteHeader from "../components/SiteHeader.astro";
+import MainLayout from "../layouts/MainLayout.astro";
+import { t, DEFAULT_LOCALE, type Locale } from "../lib/i18n/index.ts";
+
+// Composer は canvas / File / react-image-crop（ブラウザ専用）を使うため client:only。
+// SSR では React 島をレンダリングせず、ハイドレーション時のみ実行する。
+
+// 表示言語。今は既定（en）固定＝挙動不変。
+const locale: Locale = DEFAULT_LOCALE;
+---
+
+<MainLayout title={t(locale, "meta.compose.title")}>
+  <SiteHeader current="compose" wide />
+
+
+  <main class="mx-auto max-w-3xl lg:max-w-5xl px-5 py-9 flex flex-col gap-8">
+    <h1 class="ha-rise font-display text-3xl font-extrabold tracking-tight text-ha-green-deep" data-i18n="nav.compose">
+      {t(locale, "nav.compose")}
+    </h1>
+
+    <div class="ha-rise" style="--i:1">
+      <Composer client:only="react" lang={locale} />
+    </div>
+  </main>
+</MainLayout>

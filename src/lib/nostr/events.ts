@@ -1,0 +1,246 @@
+// イベントテンプレート構築の純粋関数。署名・送信はしない（keys / client の責務）。
+
+import { CLIENT_NAME, TAG_MYPACE } from "./constants.ts";
+import { buildAutoTags } from "./tags.ts";
+import type { EventTemplate } from "./types.ts";
+import { isPostType, type PostType } from "../taste/postType.ts";
+import { isSponsorLabel, type PostMeta, type SponsorLabel } from "../taste/meta.ts";
+
+function nowSec(): number {
+  return Math.floor(Date.now() / 1000);
+}
+
+/** http(s) の絶対 URL か（プロフィールの picture/websites の安全確認・#78）。 */
+function isHttpUrl(u: string): boolean {
+  try {
+    const proto = new URL(u).protocol;
+    return proto === "http:" || proto === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 投稿（kind:1 テキストノート）のテンプレートを構築する。
+ *
+ * - caption.trim()（味本文）が空なら throw（写真だけの投稿はできない）。
+ * - postType（投稿種別＝つくった/店で食べた/買って食べた/飲んだ）が不正なら throw（必須の定義値）。
+ * - tags は buildAutoTags() ＋ 種別タグ ＋ 任意メタタグ ＋ 明示ラベルタグ ＋ 撮影日タグ。
+ *   本文 # は t タグ化しない（hanoba 由来の規約を継承）。
+ * - content は「味本文」＋画像 URL をインラインのプレーン URL で連結するだけ（#plantstr 等の
+ *   自動併記はしない＝UMMMA! に他クライアント相互運用タグは不要・docs/architecture.md）。
+ * - 任意メタ（都道府県・ジャンル・店名・商品名・価格）・提供/PR/広告ラベルは、値が
+ *   trim 後に空でないものだけタグに載せる（未入力でも投稿は破綻しない・docs/spec.md）。
+ *   価格は任意メタの自由入力文字列であって評価点ではない（順位付けに使わない）。
+ */
+export function buildNoteTemplate(input: {
+  caption: string;
+  postType: PostType;
+  meta?: PostMeta;
+  /** 提供／PR／広告の明示ラベル（未指定＝通常投稿）。 */
+  label?: SponsorLabel;
+  imageUrls?: string[];
+  createdAt?: number;
+  /**
+   * 写真ごとの撮影日（#324・`YYYY-MM-DD` or null）。**imageUrls と同じ順**で並べる
+   * （position i ＝ i 枚目の撮影日・無い写真は null）。mypace 流の**位置配列タグ**
+   * `["shot_dates", d0, d1, …]`（無い位置は ""）で載せる＝写真↔日付を保ったまま「1つの被写体の
+   * 1ヶ月を振り返る」投稿が成立する。本文は汚さない・他クライアントは未知タグとして無視。
+   * 植物に依らない汎用（hanoba 由来）。
+   */
+  photoShotDates?: Array<string | null>;
+}): EventTemplate {
+  const caption = input.caption.trim();
+  if (caption === "") {
+    throw new Error("味本文は必須です（写真だけの投稿はできません）");
+  }
+  if (!isPostType(input.postType)) {
+    throw new Error("投稿種別を選んでください");
+  }
+
+  const imageUrls = input.imageUrls ?? [];
+  const content = imageUrls.length > 0 ? [caption, ...imageUrls].join("\n") : caption;
+
+  // 投稿種別（定義・不変＝taste/postType.ts）。
+  const postTypeTags = [["post_type", input.postType]];
+
+  // 任意メタ（都道府県・ジャンル・店名・商品名・価格）。trim 後に空の項目は載せない（未入力でも破綻しない）。
+  const meta = input.meta ?? {};
+  const metaEntries: Array<[string, string | undefined]> = [
+    ["prefecture", meta.prefecture],
+    ["genre", meta.genre],
+    ["shop", meta.shop],
+    ["product", meta.product],
+    ["price", meta.price],
+  ];
+  const metaTags = metaEntries
+    .map(([key, value]) => [key, (value ?? "").trim()] as [string, string])
+    .filter(([, value]) => value !== "");
+
+  // 提供／PR／広告の明示ラベル（docs/spec.md「収益化（提供・PR の明示）」）。
+  const labelTags = input.label !== undefined && isSponsorLabel(input.label) ? [["label", input.label]] : [];
+
+  // 撮影日（#324）: 各写真の撮影日を imageUrls 順の**1本の位置配列タグ** `["shot_dates", …]` にする
+  // （aurora 等 mypace のカスタムタグ作法＝1タグに位置で複数値）。妥当な `YYYY-MM-DD` だけ残し他は ""、
+  // 末尾の空は落とす（読み側は足りない位置を null 扱い）。1つでも日付があればタグを付ける。
+  const sanitized = (input.photoShotDates ?? []).map((d) =>
+    typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : "",
+  );
+  while (sanitized.length > 0 && sanitized[sanitized.length - 1] === "") sanitized.pop();
+  const shotDateTags = sanitized.length > 0 ? [["shot_dates", ...sanitized]] : [];
+
+  return {
+    kind: 1,
+    created_at: input.createdAt ?? nowSec(),
+    tags: [...buildAutoTags(), ...postTypeTags, ...metaTags, ...labelTags, ...shotDateTags],
+    content,
+  };
+}
+
+/**
+ * コメント（kind:1 リプライ）のテンプレートを構築する（#142）。
+ * 投稿へのコメントを Nostr のリプライ（NIP-10）として表現する。
+ *
+ * - content.trim() が空なら throw（空コメントは送らない）。
+ * - parentEventId が空なら throw（リプライ先が無い）。
+ * - kind:1・content は trim 済みのコメント本文。
+ * - tags:
+ *   - `["e", parentEventId, "", "root"]` … NIP-10 の direct reply。親投稿を root に印付ける
+ *     （コメントは投稿への1段リプライなので reply=root で十分。relay ヒントは空）。
+ *   - `["t","mypace"]` … mypace タイムラインに乗せる（UMMMA! の投稿と同じ Nostr 空間に出す）。
+ *   - `["client","ummma"]` … 由来表示用（可視性には影響しない）。
+ *
+ * **`p` タグ（@呼びかけ）は付けない**: UMMMA! は静かな味覚ログ SNS で、コメントは投稿者を名指しで
+ * 呼び出す通知ではなく「その投稿にそっと添える一言」（仕様＝@呼びかけなし・p タグなし）。
+ * **`t:ummma` も付けない**: UMMMA! フィード/ハッシュタグ分析は `#t:ummma` で絞って画像投稿だけを
+ * 集める（fetchUmmmaFeed / fetchPopularHashtags）ため、文章だけのコメントに t:ummma を付けると
+ * フィードのノイズ・タグ集計の汚染になる。コメントは親投稿の `e` タグ経由（`{"#e":[postId]}`）で
+ * 読むので t:ummma は不要。
+ */
+export function buildReplyTemplate(content: string, parentEventId: string, createdAt?: number): EventTemplate {
+  const trimmed = content.trim();
+  if (trimmed === "") {
+    throw new Error("コメントを入力してください");
+  }
+  if (parentEventId === "") {
+    throw new Error("コメント先の投稿がありません");
+  }
+  return {
+    kind: 1,
+    created_at: createdAt ?? nowSec(),
+    tags: [
+      ["e", parentEventId, "", "root"],
+      ["t", TAG_MYPACE],
+      ["client", CLIENT_NAME],
+    ],
+    content: trimmed,
+  };
+}
+
+/** 投稿への標準 NIP-25「いいね」（kind:7）テンプレートを構築する。 */
+export function buildReactionTemplate(
+  targetEventId: string,
+  targetPubkey: string,
+  createdAt?: number,
+): EventTemplate {
+  if (targetEventId === "") throw new Error("いいね先の投稿がありません");
+  if (targetPubkey === "") throw new Error("いいね先の投稿者がありません");
+  return {
+    kind: 7,
+    created_at: createdAt ?? nowSec(),
+    tags: [
+      ["e", targetEventId],
+      ["p", targetPubkey],
+    ],
+    content: "+",
+  };
+}
+
+/**
+ * NIP-98（HTTP Auth）の認証イベントテンプレートを構築する。
+ * 画像アップロード（nostr.build）の Authorization ヘッダ用。
+ *
+ * - kind:27235
+ * - tags: [["u", url], ["method", method]]
+ * - content: ""
+ */
+export function buildNip98AuthEvent(url: string, method: string, createdAt?: number): EventTemplate {
+  return {
+    kind: 27235,
+    created_at: createdAt ?? nowSec(),
+    tags: [
+      ["u", url],
+      ["method", method],
+    ],
+    content: "",
+  };
+}
+
+/**
+ * 削除イベント（NIP-09・kind:5）のテンプレートを構築する。
+ * 対象イベント id を `e` タグで列挙する。relay/クライアント（mypace 含む）はこれを見て
+ * 対象投稿を隠す。eventIds が空なら throw（消す対象が無い）。
+ *
+ * 注意: Nostr の削除は「依頼」であり物理消去の保証はない。写真の実体削除は別途
+ * nostr.build NIP-96 で行う（投稿と写真を一蓮托生で消す・#28）。
+ */
+export function buildDeletionEvent(eventIds: string[], reason = "", createdAt?: number): EventTemplate {
+  if (eventIds.length === 0) {
+    throw new Error("削除対象のイベントがありません");
+  }
+  return {
+    kind: 5,
+    created_at: createdAt ?? nowSec(),
+    tags: eventIds.map((id) => ["e", id]),
+    content: reason,
+  };
+}
+
+/** プロフィール（kind:0）の編集可能フィールド（#28/#35 Piece3）。 */
+export interface ProfileFields {
+  /** 表示名。必須（空は throw）。 */
+  name: string;
+  /** アバター画像 URL。 */
+  picture?: string | null;
+  /** 自己紹介。 */
+  about?: string | null;
+  /** 複数サイト URL（モーダルのサイトリンクに出る）。 */
+  websites?: string[];
+}
+
+/**
+ * プロフィール（NIP-01・kind:0 metadata）のテンプレートを構築する。
+ * ユーザー名（表示名）を持たせて「見るだけでなく投稿できる」アカウントにする（#28）。
+ * picture/about/websites も載せられる（著者ヘッダ #35）。
+ *
+ * **kind:0 は replaceable**＝publish すると過去の kind:0 を丸ごと置き換える。よって
+ * 呼び出し側は常に「全フィールドをマージした全体」を渡すこと（部分更新で他項目を消さない）。
+ *
+ * - name.trim() が空なら throw。
+ * - 空（trim 後）の picture/about/websites は JSON に入れない（mypace と round-trip）。
+ * - websites は mypace 互換の `[{url}]` 形式で出す（parseProfile が解釈できる）。
+ */
+export function buildProfileEvent(fields: ProfileFields, createdAt?: number): EventTemplate {
+  const name = fields.name.trim();
+  if (name === "") {
+    throw new Error("ユーザー名を入力してください");
+  }
+  const content: Record<string, unknown> = { name };
+
+  // picture/websites は他所で href/src に出るので http(s) の絶対 URL だけ載せる（#78 レビュー S1）。
+  const picture = fields.picture?.trim();
+  if (picture !== undefined && picture !== "" && isHttpUrl(picture)) content.picture = picture;
+
+  const about = fields.about?.trim();
+  if (about !== undefined && about !== "") content.about = about;
+
+  const websites = (fields.websites ?? []).map((w) => w.trim()).filter((w) => isHttpUrl(w));
+  if (websites.length > 0) content.websites = websites.map((url) => ({ url }));
+
+  return {
+    kind: 0,
+    created_at: createdAt ?? nowSec(),
+    tags: [],
+    content: JSON.stringify(content),
+  };
+}

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ummma.llll-ll.com/sitemap-index.xml
