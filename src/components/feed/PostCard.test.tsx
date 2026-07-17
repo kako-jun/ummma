@@ -114,6 +114,45 @@ describe("PostCard", () => {
     }
   });
 
+  // #1 バグ回帰: チップ行の表示ゲートが postType/label/hashtags だけを見ており、任意メタ
+  // （都道府県/ジャンル/店名/商品名/価格）単独ではチップ行ごと出なかった不具合（PostMetaChips 自体は
+  // 正しく描画できるので、呼び出し元のゲート条件漏れが原因）。
+  it("種別・ラベル・ハッシュタグが無くても任意メタだけでチップ行を出す（バグ回帰）", () => {
+    const restore = mockSizes(0, 0);
+    try {
+      render(
+        <PostCard
+          post={makePost({ postType: null, label: null, hashtags: [], meta: { genre: "ラーメン" } })}
+          index={0}
+          now={2000}
+          onOpen={noop}
+          onSelectHashtag={noop}
+        />,
+      );
+      expect(screen.getByText("#ラーメン")).toBeInTheDocument();
+    } finally {
+      restore();
+    }
+  });
+
+  it("種別・ハッシュタグ・メタが無くてもラベルだけでチップを出す", () => {
+    const restore = mockSizes(0, 0);
+    try {
+      render(
+        <PostCard
+          post={makePost({ postType: null, label: "pr", hashtags: [], meta: {} })}
+          index={0}
+          now={2000}
+          onOpen={noop}
+          onSelectHashtag={noop}
+        />,
+      );
+      expect(screen.getByText("PR")).toBeInTheDocument();
+    } finally {
+      restore();
+    }
+  });
+
   it("本文からタグを除いて表示し、タグは別に出す", () => {
     const restore = mockSizes(0, 0); // clip なし
     try {

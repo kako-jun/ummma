@@ -296,11 +296,18 @@ describe("parsePost", () => {
     expect(parsePost(makeEvent({ content: "x" })).label).toBeNull();
     expect(parsePost(makeEvent({ content: "x", tags: [["label", "unknown"]] })).label).toBeNull();
   });
+
+  // 価格は任意メタの自由入力文字列であって評価点ではない（順位付けに使わない・docs/spec.md）。
+  // 非数値混在の文字列がそのまま（数値変換されず）読み出せることを直接確認する事故回帰。
+  it("price は非数値混在文字列でも数値変換されずそのまま読み出せる", () => {
+    const post = parsePost(makeEvent({ content: "うまい", tags: [["price", "¥398(税込)"]] }));
+    expect(post.meta?.price).toBe("¥398(税込)");
+  });
 });
 
 describe("mergePostsById", () => {
-  function p(id: string, createdAt: number): FeedPost {
-    return { id, pubkey: "pk", createdAt, caption: "", imageUrls: [], imageUrl: null, hashtags: [], shotDates: [] };
+  function p(id: string, createdAt: number, meta?: FeedPost["meta"]): FeedPost {
+    return { id, pubkey: "pk", createdAt, caption: "", imageUrls: [], imageUrl: null, hashtags: [], shotDates: [], meta };
   }
 
   it("id で重複除去する（最初の出現を採用）", () => {
@@ -316,6 +323,17 @@ describe("mergePostsById", () => {
   it("空入力で空配列", () => {
     expect(mergePostsById()).toEqual([]);
     expect(mergePostsById([], [])).toEqual([]);
+  });
+
+  // 事故回帰: meta.price は並べ替えキーに使わない（価格は評価点でも並び順の入力でもない）。
+  // 数値として見れば price の大小で逆順になるはずの2件を用意し、実際は createdAt 降順のまま
+  // （price に一切影響されない）ことを確認する。
+  it("meta.price の値に関わらず createdAt 降順のみで並ぶ（価格は並べ替えキーではない）", () => {
+    const merged = mergePostsById([
+      p("cheap-but-new", 2, { price: "100円" }),
+      p("expensive-but-old", 1, { price: "9999円" }),
+    ]);
+    expect(merged.map((x) => x.id)).toEqual(["cheap-but-new", "expensive-but-old"]);
   });
 });
 

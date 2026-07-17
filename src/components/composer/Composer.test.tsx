@@ -422,6 +422,195 @@ describe("Composer", () => {
     expect(chip).toHaveAttribute("aria-pressed", "false");
   });
 
+  // 提供／PR／広告の明示ラベル（docs/spec.md「収益化（提供・PR の明示）」）。
+  it("提供／PR／広告ラベルを選ぶと signAndPublishNote に label が渡る", async () => {
+    const user = userEvent.setup();
+    render(<Composer />);
+    const input = screen.getByLabelText("カメラで撮影") as HTMLInputElement;
+    await user.upload(input, makeImageFile());
+    fireEvent.load(await screen.findByAltText("クロップ対象の写真"));
+
+    await user.type(screen.getByLabelText("味本文"), "うまい");
+    await selectPostType(user);
+    await user.click(screen.getByRole("radio", { name: "PR" }));
+    await user.click(await screen.findByRole("button", { name: /投稿する/ }));
+
+    await waitFor(() => expect(signAndPublishNote).toHaveBeenCalled());
+    expect(signAndPublishNote).toHaveBeenCalledWith(expect.objectContaining({ label: "pr" }));
+  });
+
+  it("ラベルを選んでから「なし」に戻すと label:undefined で送信される", async () => {
+    const user = userEvent.setup();
+    render(<Composer />);
+    const input = screen.getByLabelText("カメラで撮影") as HTMLInputElement;
+    await user.upload(input, makeImageFile());
+    fireEvent.load(await screen.findByAltText("クロップ対象の写真"));
+
+    await user.type(screen.getByLabelText("味本文"), "うまい");
+    await selectPostType(user);
+    await user.click(screen.getByRole("radio", { name: "広告" }));
+    // 「なし」（通常投稿）へ戻す。
+    await user.click(screen.getByRole("radio", { name: "通常投稿" }));
+    await user.click(await screen.findByRole("button", { name: /投稿する/ }));
+
+    await waitFor(() => expect(signAndPublishNote).toHaveBeenCalled());
+    expect(signAndPublishNote).toHaveBeenCalledWith(expect.objectContaining({ label: undefined }));
+  });
+
+  it("都道府県・店名・商品名・価格を入力すると trim された値が meta に渡る", async () => {
+    const user = userEvent.setup();
+    render(<Composer />);
+    const input = screen.getByLabelText("カメラで撮影") as HTMLInputElement;
+    await user.upload(input, makeImageFile());
+    fireEvent.load(await screen.findByAltText("クロップ対象の写真"));
+
+    await user.type(screen.getByLabelText("味本文"), "うまい");
+    await selectPostType(user);
+    await user.type(screen.getByLabelText("都道府県"), "  石川県  ");
+    await user.type(screen.getByLabelText("店名"), "  〇〇食堂  ");
+    await user.type(screen.getByLabelText("商品名"), "  期間限定パスタ  ");
+    await user.type(screen.getByLabelText("価格"), "  398円  ");
+    await user.click(await screen.findByRole("button", { name: /投稿する/ }));
+
+    await waitFor(() => expect(signAndPublishNote).toHaveBeenCalled());
+    expect(signAndPublishNote).toHaveBeenCalledWith(
+      expect.objectContaining({
+        meta: expect.objectContaining({
+          prefecture: "石川県",
+          shop: "〇〇食堂",
+          product: "期間限定パスタ",
+          price: "398円",
+        }),
+      }),
+    );
+  });
+
+  // 価格は表示のみ＝評価点として使わない（順位付けに使わない・docs/spec.md）規律の直接検証。
+  // 数値変換されず、非数値混在の文字列がそのまま taste 層（meta.price）へ渡ることを確認する。
+  it("価格欄に非数値混在文字列を入れても数値変換されずそのまま渡る", async () => {
+    const user = userEvent.setup();
+    render(<Composer />);
+    const input = screen.getByLabelText("カメラで撮影") as HTMLInputElement;
+    await user.upload(input, makeImageFile());
+    fireEvent.load(await screen.findByAltText("クロップ対象の写真"));
+
+    await user.type(screen.getByLabelText("味本文"), "うまい");
+    await selectPostType(user);
+    await user.type(screen.getByLabelText("価格"), "¥398(税込)");
+    await user.click(await screen.findByRole("button", { name: /投稿する/ }));
+
+    await waitFor(() => expect(signAndPublishNote).toHaveBeenCalled());
+    expect(signAndPublishNote).toHaveBeenCalledWith(
+      expect.objectContaining({ meta: expect.objectContaining({ price: "¥398(税込)" }) }),
+    );
+  });
+
+  it.each([
+    ["店で食べた", "eat_out"],
+    ["買って食べた", "bought"],
+    ["飲んだ", "drink"],
+  ])("投稿種別「%s」を選んでも postType:%s で正しく送信される", async (label, expected) => {
+    const user = userEvent.setup();
+    render(<Composer />);
+    const input = screen.getByLabelText("カメラで撮影") as HTMLInputElement;
+    await user.upload(input, makeImageFile());
+    fireEvent.load(await screen.findByAltText("クロップ対象の写真"));
+
+    await user.type(screen.getByLabelText("味本文"), "うまい");
+    await selectPostType(user, label);
+    await user.click(await screen.findByRole("button", { name: /投稿する/ }));
+
+    await waitFor(() => expect(signAndPublishNote).toHaveBeenCalled());
+    expect(signAndPublishNote).toHaveBeenCalledWith(expect.objectContaining({ postType: expected }));
+  });
+
+  it("投稿種別ボタンは排他選択（radiogroup）で、別の種別を選ぶと前の選択が解除される", async () => {
+    const user = userEvent.setup();
+    render(<Composer />);
+    const input = screen.getByLabelText("カメラで撮影") as HTMLInputElement;
+    await user.upload(input, makeImageFile());
+    fireEvent.load(await screen.findByAltText("クロップ対象の写真"));
+
+    const made = screen.getByRole("radio", { name: "つくった" });
+    const eatOut = screen.getByRole("radio", { name: "店で食べた" });
+    await user.click(made);
+    expect(made).toHaveAttribute("aria-checked", "true");
+    expect(eatOut).toHaveAttribute("aria-checked", "false");
+
+    await user.click(eatOut);
+    expect(made).toHaveAttribute("aria-checked", "false");
+    expect(eatOut).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("投稿失敗後も postType/meta/label の入力値が保持され、再送信できる", async () => {
+    const user = userEvent.setup();
+    signAndPublishNote.mockReset();
+    signAndPublishNote
+      .mockRejectedValueOnce(new Error("publish failed"))
+      .mockResolvedValueOnce({ id: "evt-retry" });
+    render(<Composer />);
+    const input = screen.getByLabelText("カメラで撮影") as HTMLInputElement;
+    await user.upload(input, makeImageFile());
+    fireEvent.load(await screen.findByAltText("クロップ対象の写真"));
+
+    await user.type(screen.getByLabelText("味本文"), "開花した");
+    await selectPostType(user, "店で食べた");
+    await user.type(screen.getByLabelText("都道府県"), "石川県");
+    await user.click(screen.getByRole("radio", { name: "PR" }));
+
+    await user.click(await screen.findByRole("button", { name: /投稿する/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("publish failed");
+
+    // 失敗後も種別・任意メタ・ラベルの入力値は消えていない（写真も残ったまま）。
+    expect(screen.getByRole("radio", { name: "店で食べた" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByLabelText("都道府県")).toHaveValue("石川県");
+    expect(screen.getByRole("radio", { name: "PR" })).toHaveAttribute("aria-checked", "true");
+
+    // 同じ値のまま再送信すると成功する。
+    await user.click(screen.getByRole("button", { name: /投稿する/ }));
+    await waitFor(() => expect(signAndPublishNote).toHaveBeenCalledTimes(2));
+    expect(signAndPublishNote).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        postType: "eat_out",
+        label: "pr",
+        meta: expect.objectContaining({ prefecture: "石川県" }),
+      }),
+    );
+  });
+
+  it("送信中（posting=true）にもう一度送信ボタンを押しても signAndPublishNote は1回しか呼ばれない", async () => {
+    const user = userEvent.setup();
+    let resolveSign: (value: { id: string }) => void = () => {};
+    signAndPublishNote.mockReset();
+    signAndPublishNote.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSign = resolve;
+        }),
+    );
+    render(<Composer />);
+    const input = screen.getByLabelText("カメラで撮影") as HTMLInputElement;
+    await user.upload(input, makeImageFile());
+    fireEvent.load(await screen.findByAltText("クロップ対象の写真"));
+    await user.type(screen.getByLabelText("味本文"), "開花した");
+    await selectPostType(user);
+    const submit = await screen.findByRole("button", { name: /投稿する/ });
+
+    await user.click(submit);
+    await waitFor(() => expect(signAndPublishNote).toHaveBeenCalledTimes(1));
+    // posting=true で canSubmit が false になり、送信ボタンは disabled になる。
+    expect(submit).toBeDisabled();
+
+    // disabled のボタンは click しても onClick が発火しない（ブラウザ標準の挙動）ので、
+    // もう一度押しても signAndPublishNote は増えない。
+    fireEvent.click(submit);
+    expect(signAndPublishNote).toHaveBeenCalledTimes(1);
+
+    // 後片付け: pending のままの投稿を解決してテストを終える。
+    resolveSign({ id: "evt-double-submit" });
+    await waitFor(() => expect(confirmEventStored).toHaveBeenCalled());
+  });
+
   it("味本文入力欄は大きなハンドルで高さを変えられる", async () => {
     const user = userEvent.setup();
     render(<Composer />);

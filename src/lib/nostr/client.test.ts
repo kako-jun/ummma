@@ -22,12 +22,14 @@ vi.mock("./keys.ts", async (importOriginal) => ({
 import {
   deletePostImages,
   deleteReaction,
+  editPost,
   fetchDiscoverFiltered,
   fetchEngagementCountsBatch,
   fetchMyProfileResilient,
   fetchPostById,
   fetchReactionState,
   publishReaction,
+  signAndPublishNote,
 } from "./client.ts";
 import type { Profile } from "../feed/parse.ts";
 import type { NostrEvent } from "./types.ts";
@@ -297,6 +299,113 @@ describe("deleteReaction (#537 NIP-09 kind:5 でいいねを取り消す)", () =
 
     await expect(deleteReaction(reactionId)).rejects.toThrow("sign failed");
     expect(publishMock).not.toHaveBeenCalled();
+  });
+});
+
+// #1: Composer.test.tsx は client.ts を丸ごとモックしているため、buildNoteTemplate
+// への配線自体（events.ts はここではモックしていない実物）はここで検証する。
+describe("signAndPublishNote (#1 実配線: postType/meta/label が buildNoteTemplate にそのまま渡る)", () => {
+  const signed: NostrEvent = {
+    id: "note-1",
+    pubkey: PUBKEY,
+    created_at: 1700000000,
+    kind: 1,
+    tags: [],
+    content: "",
+    sig: "",
+  };
+
+  beforeEach(() => {
+    publishMock.mockReset().mockReturnValue([Promise.resolve()]);
+    signTemplateMock.mockReset().mockResolvedValue(signed);
+  });
+
+  it("caption・画像URL・postType・meta（全項目）・label が実物の buildNoteTemplate 経由で署名テンプレートに載る", async () => {
+    await signAndPublishNote({
+      caption: "うまい",
+      postType: "eat_out",
+      meta: { prefecture: "石川県", genre: "ラーメン", shop: "〇〇食堂", product: "期間限定", price: "398円" },
+      label: "pr",
+      imageUrls: ["https://image.nostr.build/a.jpg"],
+    });
+
+    expect(signTemplateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 1,
+        content: "うまい\nhttps://image.nostr.build/a.jpg",
+        tags: expect.arrayContaining([
+          ["post_type", "eat_out"],
+          ["prefecture", "石川県"],
+          ["genre", "ラーメン"],
+          ["shop", "〇〇食堂"],
+          ["product", "期間限定"],
+          ["price", "398円"],
+          ["label", "pr"],
+        ]),
+      }),
+    );
+    expect(publishMock).toHaveBeenCalledWith(expect.any(Array), signed);
+  });
+});
+
+// #1: editPost の postType未設定→"made"フォールバックは EditPost.tsx（UI層）の責務で、
+// client.ts の editPost 自体は受け取った値をそのまま signAndPublishNote へ渡すだけ。
+// 既存の EditPost.test.tsx は client.ts をモックしているため未設定フォールバックの1パターンしか
+// 検証できておらず、ここでは「postType/meta/label が設定済み」のケースで実配線を確認する。
+describe("editPost (#1 実配線: 設定済み postType/meta/label を保持したまま新規publish→旧削除)", () => {
+  const newSigned: NostrEvent = {
+    id: "new-note",
+    pubkey: PUBKEY,
+    created_at: 1700000100,
+    kind: 1,
+    tags: [],
+    content: "",
+    sig: "",
+  };
+  const deletionSigned: NostrEvent = {
+    id: "deletion-1",
+    pubkey: PUBKEY,
+    created_at: 1700000101,
+    kind: 5,
+    tags: [["e", "old-event"]],
+    content: "",
+    sig: "",
+  };
+
+  beforeEach(() => {
+    publishMock.mockReset().mockReturnValue([Promise.resolve()]);
+    signTemplateMock.mockReset().mockResolvedValueOnce(newSigned).mockResolvedValueOnce(deletionSigned);
+  });
+
+  it("postType/meta/label を保持したまま新規 publish → 旧イベント削除の順で呼ばれる", async () => {
+    const result = await editPost({
+      oldEventId: "old-event",
+      caption: "修正後",
+      postType: "bought",
+      meta: { prefecture: "東京都", genre: "コンビニ" },
+      label: "provided",
+      imageUrls: ["https://image.nostr.build/b.jpg"],
+    });
+
+    expect(result).toBe(newSigned);
+    // 1回目: 新規投稿の署名テンプレートが編集前の postType/meta/label を保持している。
+    expect(signTemplateMock).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        kind: 1,
+        tags: expect.arrayContaining([
+          ["post_type", "bought"],
+          ["prefecture", "東京都"],
+          ["genre", "コンビニ"],
+          ["label", "provided"],
+        ]),
+      }),
+    );
+    // 2回目: 旧イベント削除（kind:5）。
+    expect(signTemplateMock).toHaveBeenNthCalledWith(2, expect.objectContaining({ kind: 5, tags: [["e", "old-event"]] }));
+    // publish の呼び出し順序も新規 publish → 旧削除（先に消さない）。
+    expect(publishMock).toHaveBeenNthCalledWith(1, expect.any(Array), newSigned);
+    expect(publishMock).toHaveBeenNthCalledWith(2, expect.any(Array), deletionSigned);
   });
 });
 
