@@ -7,11 +7,11 @@
 // 実行: node scripts/generate-icons.mjs
 //   要 sharp（npm i -D sharp）。アイコンを変えたら public/icon.svg を編集してから再実行する。
 //
-// 生成物（public/ 直下）: ファイル名に -v3 サフィックス。アイコンの中身を変えても URL が同じだと
+// 生成物（public/ 直下）: ファイル名に -v4 サフィックス。アイコンの中身を変えても URL が同じだと
 //   Android の WebAPK が焼き直されず古いスプラッシュが残るため、中身を更新したら必ず URL も上げる
-//   （-v3 → -v4 …）。manifest（astro.config.mjs）と <head>（MainLayout.astro）の参照も同時に上げる（#478）。
-//   icon-192-v3.png / icon-512-v3.png … purpose=any（icon.svg 由来。角丸は OS に任せる）
-//   apple-touch-icon-v3.png（180）    … iOS A2HS 用（icon.svg 由来。OS がマスクする）
+//   （-v4 → -v5 …）。manifest（astro.config.mjs）と <head>（MainLayout.astro）の参照も同時に上げる（#478）。
+//   icon-192-v4.png / icon-512-v4.png … purpose=any（icon.svg 由来。角丸は OS に任せる）
+//   apple-touch-icon-v4.png（180）    … iOS A2HS 用（icon.svg 由来。OS がマスクする）
 
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -24,9 +24,9 @@ const pub = join(root, "public");
 const anySvg = readFileSync(join(pub, "icon.svg"));
 
 const jobs = [
-  [anySvg, "icon-192-v3.png", 192],
-  [anySvg, "icon-512-v3.png", 512],
-  [anySvg, "apple-touch-icon-v3.png", 180],
+  [anySvg, "icon-192-v4.png", 192],
+  [anySvg, "icon-512-v4.png", 512],
+  [anySvg, "apple-touch-icon-v4.png", 180],
 ];
 
 for (const [svg, name, size] of jobs) {
